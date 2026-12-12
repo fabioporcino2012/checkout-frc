@@ -1,0 +1,24 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  sintaxe-pagina:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sintaxe do script embutido em index.html
+        run: |
+          python3 - <<'PY'
+          import re
+          s = open('index.html', encoding='utf-8').read()
+          blocos = re.findall(r'<script(?![^>]*src=)[^>]*>(.*?)</script>', s, re.S)
+          assert blocos, 'nenhum script embutido encontrado'
+          open('/tmp/pagina.js', 'w', encoding='utf-8').write('\n;\n'.join(blocos))
+          PY
+          node --check /tmp/pagina.js
+          grep -q 'checkout' CNAME
