@@ -3,152 +3,222 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <!-- Página privada de pagamento (dado do cliente): nunca indexar, nunca vazar a URL por referrer -->
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="color-scheme" content="light dark" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'self' https://abjzskmxfcqsxcoybsdg.supabase.co; base-uri 'none'; form-action 'none'" />
-  <title>Checkout Seguro · Florida Rental Car</title>
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://reservas.floridarentalcar.com.br; connect-src 'self' https://abjzskmxfcqsxcoybsdg.supabase.co; base-uri 'none'; form-action 'none'" />
+  <title>Pagamento seguro · Florida Rental Car</title>
+  <meta name="description" content="Página segura de pagamento da sua reserva na Florida Rental Car, em Orlando. Pague com Pix ou cartão e receba a confirmação na hora." />
+
+  <!-- Prévia do link (WhatsApp, redes): só dados da marca, nada do cliente -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Florida Rental Car" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:url" content="https://checkout.floridarentalcar.com.br/" />
+  <meta property="og:title" content="Pagamento seguro · Florida Rental Car" />
+  <meta property="og:description" content="Pague a sua reserva com Pix ou cartão em ambiente seguro. A confirmação aparece na hora." />
+  <meta property="og:image" content="https://reservas.floridarentalcar.com.br/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Florida Rental Car" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Pagamento seguro · Florida Rental Car" />
+  <meta name="twitter:description" content="Pague a sua reserva com Pix ou cartão em ambiente seguro. A confirmação aparece na hora." />
+  <meta name="twitter:image" content="https://reservas.floridarentalcar.com.br/og.png" />
+
+  <link rel="icon" href="https://reservas.floridarentalcar.com.br/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="icon" href="https://reservas.floridarentalcar.com.br/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="https://reservas.floridarentalcar.com.br/apple-touch-icon.png" sizes="180x180" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
+
+  <!-- schema.org: só a empresa (nunca dado do cliente). application/ld+json não executa. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "Florida Rental Car",
+    "url": "https://www.floridarentalcar.com.br",
+    "logo": "https://reservas.floridarentalcar.com.br/brand/florida-rental-car-logo.png",
+    "telephone": "+1-407-458-6695",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "7502 S Orange Blossom Trl",
+      "addressLocality": "Orlando",
+      "addressRegion": "FL",
+      "postalCode": "32809",
+      "addressCountry": "US"
+    }
+  }
+  </script>
   <!--
     Checkout próprio da FRC (v2, 14/11/2026). Lê ?c=frc-m-… e monta tudo pela edge frc-checkout-motor:
     valor, reserva e método vêm SEMPRE do motor de cobrança, nunca da URL. Cartão é digitado na tela segura do
     provedor (Mercado Pago, Pagar.me ou Stripe); Pix aparece aqui mesmo. Doc: dunnas_saida/CHECKOUT_PROPRIO.md.
+    Visual: padrão "Página para cliente FRC" (regra E458, 17/12/2026) — claro, vermelho #e32104, Sora + Source Sans 3.
   -->
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    /* Tokens FRC (mesmos da tela atual) — escuro é o padrão da marca; claro pelo sistema do aparelho */
+    /* Tokens do padrão "Página para cliente FRC" (site reservas.floridarentalcar.com.br) */
     :root {
-      --vinho: #7D1202; --red: #C90000; --red-mid: #CD3B44;
-      --navy: #212130; --navy-lg: #2a2a3e; --navy-xl: #1a1a28;
-      --fundo: var(--navy-xl); --cartao: var(--navy); --cartao-2: var(--navy-lg);
-      --texto: #ffffff; --suave: rgba(255,255,255,0.62); --borda: rgba(255,255,255,0.12);
-      --success: #22c55e; --aviso: #f59e0b; --erro: #ef4444;
-      --radius: 14px; --radius-sm: 10px; --sombra: 0 24px 64px rgba(0,0,0,0.45);
+      --navy: #212130; --titulo: #171722; --navy-2: #303044;
+      --red: #e32104; --red-press: #b61905; --red-suave: #fff0ed;
+      --fundo: #f4f4f4; --cartao: #ffffff; --cartao-2: #f8f8fa; --borda: #dedee3;
+      --texto: #212130; --suave: #666674;
+      --success: #16724f; --success-suave: #e8f4ee;
+      --aviso: #a86812; --aviso-suave: #fbf3e6;
+      --erro: #e32104; --erro-suave: #fff0ed;
+      --radius: 18px; --radius-sm: 10px;
+      --sombra: 0 22px 70px rgba(24,24,38,.10);
       --qr-fundo: #ffffff;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --fundo: #F4F4F4; --cartao: #ffffff; --cartao-2: #f6f6f9;
-        --texto: #212130; --suave: #5d5d70; --borda: rgba(33,33,48,0.12);
-        --sombra: 0 12px 36px rgba(33,33,48,0.10);
-        --success: #15803d; --aviso: #b45309; --erro: #b91c1c;
-      }
+      --col: 560px;
+      --f-titulo: 'Sora', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      --f-corpo: 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
     }
 
     html { -webkit-text-size-adjust: 100%; }
     body {
-      font-family: 'Urbanist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      font-family: var(--f-corpo); font-size: 17px; line-height: 1.55;
       background: var(--fundo); color: var(--texto); min-height: 100vh; min-height: 100dvh;
-      display: flex; flex-direction: column; line-height: 1.45;
+      display: flex; flex-direction: column;
     }
 
-    header {
-      background: var(--navy); border-bottom: 1px solid rgba(255,255,255,0.12);
-      padding: 14px 16px; display: flex; align-items: center; justify-content: space-between;
-      position: sticky; top: 0; z-index: 10;
+    /* Cabeçalho branco, logo oficial à esquerda */
+    header { background: #fff; border-bottom: 1px solid var(--borda); position: sticky; top: 0; z-index: 10; }
+    .topo { max-width: var(--col); margin: 0 auto; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .logo { display: block; line-height: 0; }
+    .logo img { height: 30px; width: auto; display: block; }
+    .seguro { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--success); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+    @media (max-width: 430px) {
+      .topo { padding: 14px 16px; }
+      .logo img { height: 24px; }
+      .seguro { font-size: 12px; letter-spacing: .02em; gap: 5px; }
     }
-    .logo-texto { font-size: 18px; font-weight: 800; letter-spacing: .06em; color: #fff; white-space: nowrap; }
-    .logo-texto span { color: var(--red); }
-    .seguro { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: rgba(255,255,255,.65); text-transform: uppercase; letter-spacing: .08em; }
-    .seguro svg { color: #22c55e; }
 
-    main { width: 100%; max-width: 980px; margin: 0 auto; padding: 18px 14px 40px; flex: 1; }
-    .faixa-teste { background: var(--aviso); color: #1a1a28; font-weight: 800; text-align: center; padding: 8px 12px; font-size: 13px; letter-spacing: .03em; }
+    main { width: 100%; max-width: var(--col); margin: 0 auto; padding: 20px 16px 40px; flex: 1; }
+    .faixa-teste { background: var(--aviso); color: #fff; font-weight: 700; text-align: center; padding: 8px 12px; font-size: 13px; letter-spacing: .04em; }
 
+    /* Celular primeiro: coluna única (máx. 560 px) em qualquer tela */
     .grade { display: grid; gap: 16px; }
-    @media (min-width: 860px) { .grade { grid-template-columns: 1fr 360px; align-items: start; gap: 24px; } .resumo { order: 2; position: sticky; top: 86px; } }
 
-    .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--radius); padding: 20px; box-shadow: var(--sombra); }
-    @media (min-width: 560px) { .cartao { padding: 28px; } }
-    h1 { font-size: 22px; font-weight: 800; line-height: 1.25; margin-bottom: 4px; }
-    h2 { font-size: 15px; font-weight: 700; margin-bottom: 12px; display: flex; gap: 8px; align-items: center; }
+    .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--radius); padding: 22px 20px; }
+    /* Cartão principal (pagamento e informes): sem borda, com sombra */
+    #tela-pagar > section.cartao, #tela-informe, #tela-carregando { border-color: transparent; box-shadow: var(--sombra); }
+    @media (min-width: 480px) { .cartao { padding: 26px 24px; } }
+
+    h1 { font-family: var(--f-titulo); font-weight: 600; font-size: 24px; line-height: 1.25; color: var(--titulo); margin-bottom: 4px; letter-spacing: -.01em; }
+    h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--red); margin-bottom: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     h2 svg { color: var(--red); flex-shrink: 0; }
-    .en { color: var(--suave); font-size: 13px; }
+    h2 .en { text-transform: none; letter-spacing: 0; font-weight: 400; }
+    .en { color: var(--suave); font-size: 14px; }
     p + p { margin-top: 8px; }
-    .suave { color: var(--suave); font-size: 14px; }
+    .suave { color: var(--suave); font-size: 15px; }
 
-    /* Resumo da reserva */
+    /* Resumo da reserva (cartão de valor) */
     .linhas { display: grid; gap: 10px; margin: 6px 0 4px; }
-    .linha { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+    .linha { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
     .linha .r { color: var(--suave); }
-    .linha .v { font-weight: 600; text-align: right; }
-    .divisor { height: 1px; background: var(--borda); margin: 14px 0; }
-    .total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-    .total .r { font-weight: 700; }
-    .total .v { font-size: 24px; font-weight: 800; }
-    .total-alt { text-align: right; color: var(--suave); font-size: 13px; margin-top: 2px; }
+    .linha .v { font-weight: 600; text-align: right; color: var(--titulo); }
+    .divisor { height: 1px; background: var(--borda); margin: 16px 0; }
+    .total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .total .r { font-weight: 700; font-size: 15px; }
+    .total .v { font-family: var(--f-titulo); font-weight: 600; font-size: 30px; line-height: 1.15; color: var(--titulo); margin-left: auto; }
+    @media (min-width: 400px) { .total .v { font-size: 34px; } }
+    .total-alt { text-align: right; color: var(--suave); font-size: 14px; margin-top: 2px; }
 
-    /* Métodos */
+    /* Formas de pagamento */
     .metodos { display: grid; gap: 10px; margin: 6px 0 18px; }
-    .metodo { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 2px solid var(--borda); border-radius: var(--radius-sm); background: var(--cartao-2); cursor: pointer; text-align: left; width: 100%; color: inherit; font: inherit; }
-    .metodo[aria-checked="true"] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
-    .metodo:focus-visible { outline: 3px solid var(--red-mid); outline-offset: 2px; }
-    .metodo .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: rgba(201,0,0,.10); color: var(--red); flex-shrink: 0; }
-    .metodo h3 { font-size: 15px; font-weight: 700; }
-    .metodo .det { font-size: 13px; color: var(--suave); }
-    .metodo .combinado { display: block; margin: 1px 0 2px; font-size: 11px; font-weight: 700; color: var(--red); vertical-align: middle; }
-    .mesmo-valor { font-size: 13px; color: var(--suave); margin: 10px 0 0; }
+    .metodo { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--borda); border-radius: 12px; background: #fff; cursor: pointer; text-align: left; width: 100%; color: inherit; font: inherit; transition: border-color .15s, background .15s; }
+    .metodo:hover { border-color: #c4c4cc; }
+    .metodo[aria-checked="true"] { border-color: var(--red); background: var(--red-suave); box-shadow: 0 0 0 1px var(--red) inset; }
+    .metodo:focus-visible { outline: 3px solid rgba(227,33,4,.35); outline-offset: 2px; }
+    .metodo .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--red-suave); color: var(--red); flex-shrink: 0; }
+    .metodo[aria-checked="true"] .ic { background: #fff; }
+    .metodo h3 { font-size: 16px; font-weight: 700; color: var(--titulo); }
+    .metodo .det { font-size: 14px; color: var(--suave); line-height: 1.4; }
+    .metodo .combinado { display: block; margin: 1px 0 2px; font-size: 12px; font-weight: 700; color: var(--red); text-transform: uppercase; letter-spacing: .04em; }
+    .mesmo-valor { font-size: 14px; color: var(--suave); margin: 10px 0 0; }
+    .metodo .selo { margin-left: auto; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: var(--success-suave); color: var(--success); white-space: nowrap; text-align: right; line-height: 1.35; }
     .selo .de { display: block; font-size: 12px; color: var(--suave); font-weight: 400; }
-    .selo .eco { display: block; font-size: 11px; color: #0a7d3b; font-weight: 600; }
+    .selo .eco { display: block; font-size: 12px; color: var(--success); font-weight: 600; }
     .trocar { margin-top: 10px; }
-    .metodo .selo { margin-left: auto; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: rgba(34,197,94,.15); color: var(--success); white-space: nowrap; }
 
-    .btn { width: 100%; min-height: 52px; padding: 14px 18px; border-radius: var(--radius-sm); font: 700 16px/1.2 inherit; font-family: inherit; letter-spacing: .02em; cursor: pointer; border: 0; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; }
-    .btn-p { background: linear-gradient(135deg, var(--red), var(--vinho)); color: #fff; box-shadow: 0 4px 20px rgba(201,0,0,.30); }
-    .btn-p:disabled { opacity: .55; cursor: wait; }
-    .btn-s { background: transparent; color: var(--texto); border: 2px solid var(--borda); }
-    .btn-zap { background: #1fa855; color: #fff; }
+    /* Botões */
+    .btn { width: 100%; min-height: 54px; padding: 16px 19px; border-radius: var(--radius-sm); font-family: var(--f-corpo); font-size: 17px; font-weight: 600; line-height: 1.2; cursor: pointer; border: 0; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; text-align: center; transition: background .15s, box-shadow .15s; }
+    .btn-p { background: var(--red); color: #fff; box-shadow: 0 9px 22px rgba(227,33,4,.18); }
+    .btn-p:hover, .btn-p:active { background: var(--red-press); }
+    .btn-p:disabled { opacity: .6; cursor: wait; }
+    .btn-p:focus-visible, .btn-s:focus-visible, .btn-zap:focus-visible { outline: 3px solid rgba(227,33,4,.35); outline-offset: 2px; }
+    .btn-s { background: #fff; color: var(--titulo); border: 1px solid var(--borda); }
+    .btn-s:hover { border-color: #c4c4cc; }
+    .btn-zap { background: #fff; color: var(--success); border: 1px solid var(--borda); }
+    .btn-zap:hover { border-color: var(--success); }
     .botoes { display: grid; gap: 10px; margin-top: 18px; }
-    .nota { font-size: 12px; color: var(--suave); margin-top: 12px; display: flex; gap: 6px; align-items: flex-start; }
-    .nota svg { flex-shrink: 0; margin-top: 1px; color: var(--success); }
+    .nota { font-size: 14px; color: var(--suave); margin-top: 12px; display: flex; gap: 6px; align-items: flex-start; line-height: 1.45; }
+    .nota svg { flex-shrink: 0; margin-top: 3px; color: var(--success); }
 
     /* Pix */
-    .qr { background: var(--qr-fundo); border-radius: 12px; padding: 10px; width: min(260px, 100%); margin: 6px auto 14px; }
+    .qr { background: var(--qr-fundo); border: 1px solid var(--borda); border-radius: 12px; padding: 10px; width: min(260px, 100%); margin: 10px auto 14px; }
+    .qr:empty { display: none; }
     .qr svg { display: block; width: 100%; height: auto; }
-    textarea { width: 100%; height: 86px; font: 12px/1.4 ui-monospace, Menlo, monospace; border: 1px dashed var(--borda); border-radius: 8px; padding: 10px; background: var(--cartao-2); color: var(--texto); resize: none; }
-    .passos { margin: 12px 0 0 18px; font-size: 14px; color: var(--suave); }
+    textarea { width: 100%; height: 86px; font: 13px/1.4 ui-monospace, Menlo, monospace; border: 1px dashed var(--borda); border-radius: 8px; padding: 10px; background: var(--cartao-2); color: var(--texto); resize: none; }
+    .passos { margin: 14px 0 0 20px; font-size: 15px; color: var(--suave); }
     .passos li + li { margin-top: 4px; }
+    .passos strong { color: var(--titulo); }
     .relogio { font-weight: 700; color: var(--texto); }
 
     /* Estados (informe) */
-    .estado { text-align: center; padding: 8px 0 4px; }
-    .estado .ic-g { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; margin: 4px auto 16px; border: 2px solid; }
-    .ok .ic-g { color: var(--success); border-color: var(--success); background: rgba(34,197,94,.12); }
-    .esp .ic-g { color: var(--aviso); border-color: var(--aviso); background: rgba(245,158,11,.10); }
-    .ruim .ic-g { color: var(--erro); border-color: var(--erro); background: rgba(239,68,68,.10); }
-    .estado h1 { font-size: 22px; }
+    .estado { text-align: center; }
+    .estado .ic-g { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; margin: 4px auto 16px; }
+    .ok .ic-g { color: var(--success); background: var(--success-suave); }
+    .esp .ic-g { color: var(--aviso); background: var(--aviso-suave); }
+    .ruim .ic-g { color: var(--erro); background: var(--erro-suave); }
+    .estado h1 { font-size: 24px; }
     .estado .en { margin-top: 6px; }
-    .informe { text-align: left; margin-top: 18px; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: var(--radius-sm); padding: 14px 16px; }
-    .proximo { text-align: left; margin-top: 14px; font-size: 14px; }
-    .proximo strong { display: block; margin-bottom: 4px; }
+    .informe { text-align: left; margin-top: 18px; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 12px; padding: 14px 16px; }
+    .proximo { text-align: left; margin-top: 16px; font-size: 15px; }
+    .proximo strong { display: block; margin-bottom: 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--red); }
 
-    .spinner { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: gira .7s linear infinite; }
-    .spinner.escuro { border-color: var(--borda); border-top-color: var(--red); width: 28px; height: 28px; margin: 0 auto; }
+    .spinner { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: gira .7s linear infinite; }
+    .spinner.escuro { border-color: var(--borda); border-top-color: var(--red); width: 30px; height: 30px; margin: 6px auto 0; }
     @keyframes gira { to { transform: rotate(360deg); } }
     .pulso { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); margin-right: 6px; animation: pulso 1.4s ease-in-out infinite; }
     @keyframes pulso { 50% { opacity: .25; } }
-    @media (prefers-reduced-motion: reduce) { .spinner, .pulso { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .spinner, .pulso { animation: none; } .btn, .metodo { transition: none; } }
 
     .esconde { display: none !important; }
-    footer { text-align: center; padding: 18px 16px 28px; font-size: 12px; color: var(--suave); }
-    footer a { color: inherit; }
-    #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 120px); background: var(--cartao); border: 1px solid var(--success); color: var(--success); border-radius: 10px; padding: 10px 18px; font-weight: 700; font-size: 14px; transition: transform .3s, visibility .3s; z-index: 50; visibility: hidden; }
+
+    /* Rodapé branco: nome, endereço, WhatsApp, © */
+    footer { background: #fff; border-top: 1px solid var(--borda); }
+    .rodape { max-width: var(--col); margin: 0 auto; padding: 22px 18px 30px; font-size: 14px; color: var(--suave); line-height: 1.6; }
+    .rodape img { height: 24px; width: auto; display: block; margin-bottom: 10px; }
+    .rodape strong { color: var(--titulo); font-weight: 700; }
+    .rodape a { color: var(--titulo); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+    .rodape .copy { margin-top: 8px; font-size: 13px; }
+
+    #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 120px); background: #fff; border: 1px solid var(--success); color: var(--success); border-radius: 10px; padding: 10px 18px; font-weight: 700; font-size: 15px; box-shadow: var(--sombra); transition: transform .3s, visibility .3s; z-index: 50; visibility: hidden; }
     #toast.mostra { transform: translate(-50%, 0); visibility: visible; }
   </style>
 </head>
 <body>
 
 <header>
-  <div class="logo">
-    <div class="logo-texto" aria-label="Florida Rental Car">FLORIDA <span>RENTAL</span> CAR</div>
-  </div>
-  <div class="seguro">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-    Checkout seguro
+  <div class="topo">
+    <a class="logo" href="https://www.floridarentalcar.com.br" target="_blank" rel="noopener noreferrer" aria-label="Florida Rental Car">
+      <img src="https://reservas.floridarentalcar.com.br/brand/florida-rental-car-logo.png" alt="Florida Rental Car" width="231" height="30" />
+    </a>
+    <div class="seguro">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      Pagamento seguro
+    </div>
   </div>
 </header>
+
 <div id="faixa-teste" class="faixa-teste esconde">AMBIENTE DE TESTE — NÃO PAGUE · TEST ONLY, DO NOT PAY</div>
 
 <main id="app" aria-live="polite">
@@ -165,7 +235,7 @@
       <h2 id="t-resumo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 17h14M6 17l1.5-6h9L18 17M7 17v2M17 17v2"/><circle cx="8.5" cy="14" r=".5"/><circle cx="15.5" cy="14" r=".5"/></svg>Sua reserva <span class="en">· Your booking</span></h2>
       <div class="linhas" id="resumo-linhas"></div>
       <div class="divisor"></div>
-      <div class="total"><span class="r">Total</span><span class="v" id="resumo-total"></span></div>
+      <div class="total"><span class="r">Total a pagar</span><span class="v" id="resumo-total"></span></div>
       <div class="total-alt" id="resumo-alt"></div>
     </aside>
 
@@ -242,7 +312,15 @@
   </section>
 </main>
 
-<footer>Florida Rental Car · Orlando, FL · <a class="js-zap" href="#" target="_blank" rel="noopener noreferrer">WhatsApp +1 (407) 458-6695</a></footer>
+<footer>
+  <div class="rodape">
+    <img src="https://reservas.floridarentalcar.com.br/brand/florida-rental-car-logo.png" alt="Florida Rental Car" width="185" height="24" loading="lazy" />
+    <p><strong>Florida Rental Car</strong></p>
+    <p>7502 S Orange Blossom Trl, Orlando, FL 32809</p>
+    <p>Fale com a gente pelo WhatsApp: <a class="js-zap" href="#" target="_blank" rel="noopener noreferrer">+1 (407) 458-6695</a></p>
+    <p class="copy">© <span id="ano">2026</span> Florida Rental Car. Todos os direitos reservados.</p>
+  </div>
+</footer>
 <div id="toast" role="status"></div>
 
 <script>
@@ -551,5 +629,6 @@
   }).catch(function () { telaInforme("erro", null); });
 })();
 </script>
+<script>document.getElementById("ano").textContent = String(new Date().getFullYear());</script>
 </body>
 </html>
