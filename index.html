@@ -36,25 +36,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
 
-  <!-- schema.org: só a empresa (nunca dado do cliente). application/ld+json não executa. -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "Florida Rental Car",
-    "url": "https://www.floridarentalcar.com.br",
-    "logo": "https://reservas.floridarentalcar.com.br/brand/florida-rental-car-logo.png",
-    "telephone": "+1-407-458-6695",
-    "address": {
-      "@type": "PostalAddress",
-      "streetAddress": "7502 S Orange Blossom Trl",
-      "addressLocality": "Orlando",
-      "addressRegion": "FL",
-      "postalCode": "32809",
-      "addressCountry": "US"
-    }
-  }
-  </script>
   <!--
     Checkout próprio da FRC (v2, 14/11/2026). Lê ?c=frc-m-… e monta tudo pela edge frc-checkout-motor:
     valor, reserva e método vêm SEMPRE do motor de cobrança, nunca da URL. Cartão é digitado na tela segura do
@@ -628,7 +609,13 @@
     else if (volta === "ok") { bloco("bloco-aguardando"); $("aguardando-titulo").textContent = "Confirmando o seu pagamento…"; $("aguardando-texto").textContent = "Isso leva alguns segundos. Não feche esta tela."; $("btn-reabrir").classList.add("esconde"); iniciarPolling(); }
   }).catch(function () { telaInforme("erro", null); });
 })();
+(function () {
+  // Rodapé: ano atual. schema.org só da empresa (nunca dado do cliente), montado aqui para a página ter um script só.
+  var ano = document.getElementById("ano"); if (ano) { ano.textContent = String(new Date().getFullYear()); }
+  var ld = document.createElement("script"); ld.type = "application/ld+json";
+  ld.textContent = JSON.stringify({"@context": "https://schema.org", "@type": "Organization", "name": "Florida Rental Car", "url": "https://www.floridarentalcar.com.br", "logo": "https://reservas.floridarentalcar.com.br/brand/florida-rental-car-logo.png", "telephone": "+1-407-458-6695", "address": {"@type": "PostalAddress", "streetAddress": "7502 S Orange Blossom Trl", "addressLocality": "Orlando", "addressRegion": "FL", "postalCode": "32809", "addressCountry": "US"}});
+  document.head.appendChild(ld);
+})();
 </script>
-<script>document.getElementById("ano").textContent = String(new Date().getFullYear());</script>
 </body>
 </html>
