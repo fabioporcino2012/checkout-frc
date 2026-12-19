@@ -409,6 +409,17 @@
       : "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento. A FRC não vê nem guarda o número do seu cartão.";
   }
 
+  // T22380: "Sem juros" só quando o VALOR confirma: parcela × n (ou o total do cartão) não passa do total à vista. Nunca pelo texto da oferta.
+  // SEMJUROS-INI
+  function semJurosPeloValor(m, x) {
+    if (!m || m.id !== "cartao" || !(m.parcelas_max > 1)) return false;
+    var base = Number(m.valor_sem_desconto != null ? m.valor_sem_desconto : (x && x.valor && x.valor.moeda === "BRL" ? x.valor.brl : NaN));
+    var total = Number(m.valor);
+    if (m.valor_parcela != null) total = Number(m.valor_parcela) * m.parcelas_max;
+    return isFinite(base) && isFinite(total) && base > 0 && total > 0 && total <= base + 0.01;
+  }
+  // SEMJUROS-FIM
+
   function telaEscolha(x) {
     $("faixa-teste").classList.toggle("esconde", !x.teste);
     preencherResumo(x, $("resumo-linhas"));
@@ -432,7 +443,7 @@
       var h = document.createElement("h3"); h.textContent = m.titulo;
       if (m.marcado && x.metodos.length > 1) { var c = document.createElement("span"); c.className = "combinado"; c.textContent = "Combinado com você"; h.appendChild(c); }
       var d = document.createElement("span"); d.className = "det"; d.textContent = m.detalhe + " · " + m.titulo_en;
-      if (m.id === "cartao" && m.parcelas_max > 1 && !/com\s+juros|juros\s+do\s+cart/i.test((m.titulo||"")+" "+(m.detalhe||""))) { var sj = document.createElement("span"); sj.className = "sem-juros"; sj.textContent = "Sem juros"; h.appendChild(sj); }
+      if (semJurosPeloValor(m, x)) { var sj = document.createElement("span"); sj.className = "sem-juros"; sj.textContent = "Sem juros"; h.appendChild(sj); }
       tx.appendChild(h); tx.appendChild(d);
       var selo = document.createElement("span"); selo.className = "selo"; selo.textContent = moeda(m.valor, m.moeda);
       // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
