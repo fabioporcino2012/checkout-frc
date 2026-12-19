@@ -110,6 +110,10 @@
     .total .r { font-weight: 700; font-size: 15px; }
     .total .v { font-family: var(--f-titulo); font-weight: 600; font-size: 30px; line-height: 1.15; color: var(--titulo); margin-left: auto; }
     @media (min-width: 400px) { .total .v { font-size: 34px; } }
+    .cambio-ganho { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #ecf8f0; color: #14532d; font-size: 13px; line-height: 1.45; }
+    .cambio-ganho b { font-weight: 700; }
+    .cambio-ganho .moedas { display: block; margin-top: 4px; font-size: 12px; opacity: .85; }
+    .sem-juros { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--success); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; vertical-align: middle; }
     .total-alt { text-align: right; color: var(--suave); font-size: 14px; margin-top: 2px; }
 
     /* Formas de pagamento */
@@ -218,6 +222,7 @@
       <div class="divisor"></div>
       <div class="total"><span class="r">Total a pagar</span><span class="v" id="resumo-total"></span></div>
       <div class="total-alt" id="resumo-alt"></div>
+      <div class="cambio-ganho esconde" id="cambio-ganho"></div>
     </aside>
 
     <section class="cartao">
@@ -409,6 +414,15 @@
     preencherResumo(x, $("resumo-linhas"));
     $("resumo-total").textContent = valorPrincipal(x);
     $("resumo-alt").textContent = valorAlternativo(x);
+    // Tarefa 22371: câmbio da FRC × comercial do dia e quanto o cliente ganha (só link em R$, só quando há ganho)
+    var cg = $("cambio-ganho"), cb = x.cambio;
+    cg.textContent = "";
+    if (x.valor.moeda === "BRL" && cb && cb.ganho_brl > 0) {
+      var t1 = document.createElement("b"); t1.textContent = "Você economiza " + moeda(cb.ganho_brl, "BRL") + " no câmbio";
+      var t2 = document.createElement("span"); t2.className = "moedas";
+      t2.textContent = "Câmbio FRC US$ 1 = " + moeda(cb.nosso, "BRL") + " · comercial hoje US$ 1 = " + moeda(cb.comercial, "BRL") + ". Pagou em reais, reembolso em reais. · You pay in BRL and any refund is in BRL.";
+      cg.appendChild(t1); cg.appendChild(t2); cg.classList.remove("esconde");
+    } else cg.classList.add("esconde");
     var box = $("metodos"); box.textContent = "";
     x.metodos.forEach(function (m) {
       var b = document.createElement("button");
@@ -418,6 +432,7 @@
       var h = document.createElement("h3"); h.textContent = m.titulo;
       if (m.marcado && x.metodos.length > 1) { var c = document.createElement("span"); c.className = "combinado"; c.textContent = "Combinado com você"; h.appendChild(c); }
       var d = document.createElement("span"); d.className = "det"; d.textContent = m.detalhe + " · " + m.titulo_en;
+      if (m.id === "cartao" && m.parcelas_max > 1) { var sj = document.createElement("span"); sj.className = "sem-juros"; sj.textContent = "Sem juros"; h.appendChild(sj); }
       tx.appendChild(h); tx.appendChild(d);
       var selo = document.createElement("span"); selo.className = "selo"; selo.textContent = moeda(m.valor, m.moeda);
       // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
