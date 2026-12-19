@@ -417,10 +417,10 @@
     // Tarefa 22371: câmbio da FRC × comercial do dia e quanto o cliente ganha (só link em R$, só quando há ganho)
     var cg = $("cambio-ganho"), cb = x.cambio;
     cg.textContent = "";
-    if (x.valor.moeda === "BRL" && cb && cb.ganho_brl > 0) {
+    if (x.valor.moeda === "BRL" && cb && isFinite(cb.nosso) && isFinite(cb.comercial) && cb.nosso > 0 && cb.comercial > cb.nosso && cb.ganho_brl > 0) {
       var t1 = document.createElement("b"); t1.textContent = "Você economiza " + moeda(cb.ganho_brl, "BRL") + " no câmbio";
       var t2 = document.createElement("span"); t2.className = "moedas";
-      t2.textContent = "Câmbio FRC US$ 1 = " + moeda(cb.nosso, "BRL") + " · comercial hoje US$ 1 = " + moeda(cb.comercial, "BRL") + ". Pagou em reais, reembolso em reais. · You pay in BRL and any refund is in BRL.";
+      t2.textContent = "Câmbio FRC US$ 1 = " + moeda(cb.nosso, "BRL") + " · comercial de referência US$ 1 = " + moeda(cb.comercial, "BRL") + ". Pagou em reais, reembolso em reais. · You pay in BRL and any refund is in BRL.";
       cg.appendChild(t1); cg.appendChild(t2); cg.classList.remove("esconde");
     } else cg.classList.add("esconde");
     var box = $("metodos"); box.textContent = "";
@@ -432,7 +432,7 @@
       var h = document.createElement("h3"); h.textContent = m.titulo;
       if (m.marcado && x.metodos.length > 1) { var c = document.createElement("span"); c.className = "combinado"; c.textContent = "Combinado com você"; h.appendChild(c); }
       var d = document.createElement("span"); d.className = "det"; d.textContent = m.detalhe + " · " + m.titulo_en;
-      if (m.id === "cartao" && m.parcelas_max > 1) { var sj = document.createElement("span"); sj.className = "sem-juros"; sj.textContent = "Sem juros"; h.appendChild(sj); }
+      if (m.id === "cartao" && m.parcelas_max > 1 && !/com\s+juros|juros\s+do\s+cart/i.test((m.titulo||"")+" "+(m.detalhe||""))) { var sj = document.createElement("span"); sj.className = "sem-juros"; sj.textContent = "Sem juros"; h.appendChild(sj); }
       tx.appendChild(h); tx.appendChild(d);
       var selo = document.createElement("span"); selo.className = "selo"; selo.textContent = moeda(m.valor, m.moeda);
       // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
