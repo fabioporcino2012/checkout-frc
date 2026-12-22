@@ -126,6 +126,7 @@
     .metodo[aria-checked="true"] .ic { background: #fff; }
     .metodo h3 { font-size: 16px; font-weight: 700; color: var(--titulo); }
     .metodo .det { font-size: 14px; color: var(--suave); line-height: 1.4; }
+    .metodo .pix-taxa { display: block; margin-top: 3px; font-size: 14px; font-weight: 600; color: var(--success); line-height: 1.4; }
     .metodo .combinado { display: block; margin: 1px 0 2px; font-size: 12px; font-weight: 700; color: var(--red); text-transform: uppercase; letter-spacing: .04em; }
     .mesmo-valor { font-size: 14px; color: var(--suave); margin: 10px 0 0; }
     .metodo .selo { margin-left: auto; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: var(--success-suave); color: var(--success); white-space: nowrap; text-align: right; line-height: 1.35; }
@@ -396,6 +397,14 @@
     return "Pagar " + v;
   }
 
+  // T27457 (CEO 22/12/2026): linha clara ao cliente junto do valor no Pix. Só texto: o % vem do motor (desconto_pct), o cálculo não muda.
+  // PIXTAXA-INI
+  function linhaDescontoPix(m) {
+    if (!m || m.id !== "pix" || !(Number(m.desconto_pct) > 0)) return "";
+    return "Desconto no Pix: " + String(Number(m.desconto_pct)).replace(".", ",") + "% (é a taxa do cartão que você não paga)";
+  }
+  // PIXTAXA-FIM
+
   function escolhaTemDesconto() { return !!(dados && dados.metodos && dados.metodos.some(function (z) { return z.desconto_pct; })); }
   function selecionar(m) {
     escolhido = m;
@@ -405,7 +414,7 @@
     $("btn-pagar").textContent = m ? rotuloBotao(m) : "Escolha a forma de pagamento";
     if (!m) { $("nota-metodo").textContent = (escolhaTemDesconto() ? "No Pix à vista você paga menos. " : "Pix ou cartão: o valor é o mesmo. ") + "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento."; return; }
     $("nota-metodo").textContent = m.id === "pix"
-      ? (m.desconto_pct ? "Pix à vista com " + String(m.desconto_pct).replace(".", ",") + "% de desconto. " : "") + "O Pix é gerado em nome da Florida Rental Car. Confira o nome antes de pagar."
+      ? (linhaDescontoPix(m) ? linhaDescontoPix(m) + ". " : "") + "O Pix é gerado em nome da Florida Rental Car. Confira o nome antes de pagar."
       : "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento. A FRC não vê nem guarda o número do seu cartão.";
   }
 
@@ -445,6 +454,8 @@
       var d = document.createElement("span"); d.className = "det"; d.textContent = m.detalhe + " · " + m.titulo_en;
       if (semJurosPeloValor(m, x)) { var sj = document.createElement("span"); sj.className = "sem-juros"; sj.textContent = "Sem juros"; h.appendChild(sj); }
       tx.appendChild(h); tx.appendChild(d);
+      var lp = linhaDescontoPix(m);
+      if (lp) { var px = document.createElement("span"); px.className = "pix-taxa"; px.textContent = lp; tx.appendChild(px); }
       var selo = document.createElement("span"); selo.className = "selo"; selo.textContent = moeda(m.valor, m.moeda);
       // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
       if (m.desconto_pct && m.valor_sem_desconto) {
