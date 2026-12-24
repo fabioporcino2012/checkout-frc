@@ -299,6 +299,7 @@
         <div class="carteiras esconde" id="carteiras">
           <p class="ou"><span>ou pague com a carteira do celular</span></p>
           <label class="cart-parc esconde" id="cart-parc-box">Parcelas <select id="cart-parcelas" aria-label="Parcelas na carteira"></select></label>
+          <label class="cart-parc">CPF ou passaporte do titular do cartão <input id="cart-doc" type="text" autocomplete="off" maxlength="18" style="font-size:16px;padding:8px;width:100%;box-sizing:border-box" /></label>
           <div class="cart-botoes">
             <button class="applepay esconde" id="btn-applepay" type="button" lang="pt-BR" aria-label="Pagar com Apple Pay"></button>
             <div id="gpay" class="esconde"></div>
@@ -590,6 +591,14 @@
       endereco: b.countryCode ? { pais: b.countryCode, estado: b.administrativeArea || null, cidade: b.locality || null, cep: b.postalCode || null,
         linha1: l[0] || null, linha2: l.slice(1).join(" ") || null } : null };
   }
+  function documentoCarteira(v) {
+    var s = String(v || "").replace(/[\s.\-\/]/g, "").toUpperCase();
+    if (/^\d{11}$/.test(s)) {
+      var dv = function (n) { for (var i = 0, t = 0; i < n; i++) t += Number(s[i]) * (n + 1 - i); return ((t * 10) % 11) % 10; };
+      return !/^(\d)\1{10}$/.test(s) && dv(9) === Number(s[9]) && dv(10) === Number(s[10]) ? s : null;
+    }
+    return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,15}$/.test(s) ? s : null;
+  }
   // CARTEIRA-FIM
 
   function escolhaTemDesconto() { return !!(dados && dados.metodos && dados.metodos.some(function (z) { return z.desconto_pct; })); }
@@ -774,6 +783,12 @@
 
   var gpayCliente = null, carteiraOcupada = false;
   function parcelasEscolhidas() { var s = $("cart-parcelas"); return s && s.value ? Number(s.value) : 1; }
+  // O Pagar.me exige o documento do titular; a folha da Apple/Google não o entrega, então é digitado antes.
+  function documentoDigitado() {
+    var d = documentoCarteira($("cart-doc").value);
+    if (!d) { toast("Digite o CPF (ou passaporte) do titular do cartão para usar a carteira."); $("cart-doc").focus(); }
+    return d;
+  }
   function montarCarteiras(x) {
     var c = x.carteiras, box = $("carteiras");
     box.classList.add("esconde"); $("btn-applepay").classList.add("esconde"); $("gpay").classList.add("esconde"); $("gpay").textContent = "";
@@ -820,23 +835,28 @@
       return "espera";
     }
     if (d.erro === "recusado") { bloco("bloco-recusado"); return "recusado"; }
+    if (d.erro === "documento") { toast("Confira o CPF (ou passaporte) do titular do cartão e tente de novo."); return "erro"; }
     if (d.erro === "oferta_mudou") { toast("O valor deste link mudou. Atualizando…"); setTimeout(function () { location.reload(); }, 1500); return "erro"; }
     toast("A carteira não está disponível agora. Use o botão de pagamento acima ou tente de novo.");
     return "erro";
   }
   function pagarGoogle(c) {
     if (carteiraOcupada || !gpayCliente) return;
+    var doc = documentoDigitado();
+    if (!doc) return;
     carteiraOcupada = true;
     var parc = parcelasEscolhidas();
     gpayCliente.loadPaymentData(pedidoGoogle(c)).then(function (pd) {
       var token = pd && pd.paymentMethodData && pd.paymentMethodData.tokenizationData && pd.paymentMethodData.tokenizationData.token;
       if (!token) { carteiraOcupada = false; return; }
       toast("Processando o pagamento…");
-      return api({ acao: "carteira", c: codigo, tipo: "google_pay", token: token, parcelas: parc, valor_visto: c.valor, pagador: pagadorGoogle(pd) }).then(respostaCarteira);
+      return api({ acao: "carteira", c: codigo, tipo: "google_pay", token: token, parcelas: parc, valor_visto: c.valor, pagador: Object.assign(pagadorGoogle(pd), { documento: doc }) }).then(respostaCarteira);
     }).catch(function () { carteiraOcupada = false; /* cliente fechou a janela do Google ou falhou a rede */ });
   }
   function pagarApple(c) {
     if (carteiraOcupada) return;
+    var doc = documentoDigitado();
+    if (!doc) return;
     var s;
     try { s = new ApplePaySession(3, pedidoApple(c)); } catch (e) { toast("Apple Pay não está disponível agora."); return; }
     carteiraOcupada = true;
@@ -848,7 +868,7 @@
     };
     s.onpaymentauthorized = function (ev) {
       var pg = ev.payment || {};
-      api({ acao: "carteira", c: codigo, tipo: "apple_pay", token: pg.token && pg.token.paymentData, parcelas: parc, valor_visto: c.valor, pagador: pagadorApple(pg) })
+      api({ acao: "carteira", c: codigo, tipo: "apple_pay", token: pg.token && pg.token.paymentData, parcelas: parc, valor_visto: c.valor, pagador: Object.assign(pagadorApple(pg), { documento: doc }) })
         .then(function (d) {
           var ok = d.ok && d.estado === "pago", espera = d.erro === "processando" || d.erro === "em_andamento";
           s.completePayment(ok || espera ? ApplePaySession.STATUS_SUCCESS : ApplePaySession.STATUS_FAILURE);

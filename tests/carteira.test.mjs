@@ -3,7 +3,7 @@ import { test } from "node:test"; import assert from "node:assert/strict"; impor
 const h = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const src = h.split("// CARTEIRA-INI")[1].split("// CARTEIRA-FIM")[0];
 const moeda = (v, m) => Number(v).toLocaleString(m === "USD" ? "en-US" : "pt-BR", { style: "currency", currency: m });
-const f = new Function("moeda", src + "; return { parcelasCarteira, metodoGoogle, pedidoGoogle, pagadorGoogle, pedidoApple, pagadorApple };")(moeda);
+const f = new Function("moeda", src + "; return { parcelasCarteira, metodoGoogle, pedidoGoogle, pagadorGoogle, pedidoApple, pagadorApple, documentoCarteira };")(moeda);
 
 const cart = {
   valor: 1234.56, parcelas_max: 10,
@@ -55,4 +55,10 @@ test("a página só libera o Google Pay na CSP e só monta botão com a resposta
   assert.ok(h.includes('id="carteiras"') && h.includes('class="carteiras esconde"'));
   assert.ok(h.includes("montarCarteiras(x);"));
   assert.ok(h.includes('acao: "carteira"') && h.includes('acao: "apple_sessao"'));
+});
+
+test("documento do titular: CPF com dígito certo ou passaporte; o resto não abre a carteira", () => {
+  assert.equal(f.documentoCarteira("529.982.247-25"), "52998224725");
+  assert.equal(f.documentoCarteira("ab123456"), "AB123456");
+  for (const v of ["", "529.982.247-24", "111.111.111-11", "12345", "abcdefgh"]) assert.equal(f.documentoCarteira(v), null);
 });
