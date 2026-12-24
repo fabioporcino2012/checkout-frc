@@ -8,7 +8,7 @@ const T = { valor: 598.8, preco_usd: 120, moeda: "BRL" };
 
 test("oferta válida do motor vira a caixa, sem desconto", () => {
   assert.deepEqual(f.ofertaTanqueDaTela(x(T)), { valor: 598.8, preco_usd: 120 });
-  assert.equal(f.tituloTanque({ valor: 598.8 }), "Adicionar tanque cheio (598,8 reais)");
+  assert.equal(f.tituloTanque({ valor: 598.8 }), "Adicionar tanque cheio");
 });
 test("falha aberta: sem oferta, link em dólar, números estranhos ou lixo = sem caixa e sem erro", () => {
   for (const o of [null, undefined, "x", 5, [], {}, { ...T, moeda: "USD" }, { ...T, valor: 0 }, { ...T, valor: "abc" }, { ...T, preco_usd: 5 }, { ...T, preco_usd: 900 }]) {

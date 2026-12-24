@@ -480,7 +480,7 @@
     return { valor: Math.round(v * 100) / 100, preco_usd: p };
   }
   function tanqueValeNo(m, to) { return !!(to && m && m.moeda === "BRL"); }
-  function tituloTanque(to) { return "Adicionar tanque cheio (" + String(Math.round(to.valor * 100) / 100).replace(".", ",") + " reais)"; }
+  function tituloTanque(to) { return "Adicionar tanque cheio"; }
   /** Total da forma com os extras marcados (Full e/ou Tanque), só em reais. */
   function valorComExtras(m, fo, fm, to, tm) {
     var b = Number(m.valor), soma = 0;
