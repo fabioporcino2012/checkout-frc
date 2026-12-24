@@ -385,6 +385,8 @@
   var fullOf = null, fullMarcado = false, fullAvisou = false, fullFalhas = 0;
   // T41689: Tanque cheio (mesma regra; caixa desmarcada por padrão)
   var tanqueOf = null, tanqueMarcado = false, tanqueAvisou = false, tanqueFalhas = 0;
+  // T45837: link do pacote "viagem tranquila" (?pacote=1) já abre com o Full e o Tanque marcados; o cliente pode desmarcar. Vale só na 1ª abertura.
+  var pacote = qs.get("pacote") === "1", pacoteAplicado = false;
 
 
   function zap(texto) { return ZAP + (texto ? "?text=" + encodeURIComponent(texto) : ""); }
@@ -649,6 +651,7 @@
     // T41689: qualquer erro ao ler a oferta do tanque = sem caixa (o pagamento segue normal)
     try { tanqueOf = tanqueFalhas >= 2 ? null : ofertaTanqueDaTela(x); } catch (e) { tanqueOf = null; }
     if (!tanqueOf) tanqueMarcado = false;
+    if (pacote && !pacoteAplicado) { pacoteAplicado = true; fullMarcado = !!fullOf; tanqueMarcado = !!tanqueOf; }
     // Tarefa 22371: câmbio da FRC × comercial do dia e quanto o cliente ganha (só link em R$, só quando há ganho)
     var cg = $("cambio-ganho"), cb = x.cambio;
     cg.textContent = "";
