@@ -147,6 +147,8 @@
     .full-oferta details { font-size: 13px; color: var(--suave); line-height: 1.45; margin-top: 6px; }
     .full-oferta summary { cursor: pointer; color: var(--titulo); font-weight: 600; }
     .full-oferta details p { margin-top: 6px; }
+    .pacote-faixa { padding: 12px 16px; border-radius: 12px; background: var(--success-suave); border: 1px solid var(--success); font-size: 14px; line-height: 1.45; color: var(--titulo); margin: 0 0 12px; }
+    .pacote-faixa b { display: block; font-size: 16px; margin-bottom: 2px; }
     .oculta-full { display: none !important; } /* carteira (T39394) ainda paga só a reserva: some com o Full marcado */
 
     /* Botões */
@@ -258,6 +260,8 @@
         <p class="en">How would you like to pay?</p>
         <p class="mesmo-valor esconde" id="mesmo-valor">Mesmo valor no Pix ou no cartão (até 10x sem juros). <span class="en">Same total with Pix or card.</span></p>
         <div class="metodos" id="metodos" role="radiogroup" aria-label="Forma de pagamento" style="margin-top:16px"></div>
+        <!-- T45837: Pacote Viagem Tranquila. Só aparece quando o link abre com os extras já marcados (link de robô ou ?pacote=1). -->
+        <p class="pacote-faixa esconde" id="pacote-faixa"><b>🧳 Pacote Viagem Tranquila</b> Separamos para você o Seguro Full com desconto, o tanque cheio e o free time (devolva o carro em qualquer horário). Já vem marcado: desmarque o que não quiser antes de pagar. <span class="en">Peace-of-mind package pre-selected: untick anything you don't want.</span></p>
         <!-- T41577: Seguro Full somado ao mesmo pagamento. Texto da cobertura = descrição oficial do extra no HQ (site). -->
         <div class="full-oferta esconde" id="full-oferta">
           <input type="checkbox" id="full-check" aria-describedby="full-preco full-det" />
@@ -279,6 +283,15 @@
             <label class="full-t" for="tanque-check" id="tanque-titulo"></label>
             <p class="preco" id="tanque-preco"></p>
             <p class="det" id="tanque-det">O carro sai com o tanque cheio e você devolve com qualquer nível, sem cobrança. Somado a este mesmo pagamento. <span class="en">Full tank included: return the car with any fuel level. Added to this same payment.</span></p>
+          </div>
+        </div>
+        <!-- T45837: Free time (extra 36 do HQ), com o desconto da oferta da devolução (T41687). Valor vem do motor. -->
+        <div class="full-oferta esconde" id="free-oferta">
+          <input type="checkbox" id="free-check" aria-describedby="free-preco free-det" />
+          <div>
+            <label class="full-t" for="free-check" id="free-titulo"></label>
+            <p class="preco" id="free-preco"></p>
+            <p class="det" id="free-det">Devolva o carro em qualquer horário, sem correria no último dia. Somado a este mesmo pagamento. <span class="en">Free time: return the car at any time. Added to this same payment.</span></p>
           </div>
         </div>
         <button class="btn btn-p" id="btn-pagar" type="button"></button>
@@ -385,8 +398,9 @@
   var fullOf = null, fullMarcado = false, fullAvisou = false, fullFalhas = 0;
   // T41689: Tanque cheio (mesma regra; caixa desmarcada por padrão)
   var tanqueOf = null, tanqueMarcado = false, tanqueAvisou = false, tanqueFalhas = 0;
-  // T45837: link do pacote "viagem tranquila" (?pacote=1) já abre com o Full e o Tanque marcados; o cliente pode desmarcar. Vale só na 1ª abertura.
-  var pacote = qs.get("pacote") === "1", pacoteAplicado = false;
+  // T45837: Free time (mesma regra) e Pacote Viagem Tranquila (link de robô ou ?pacote=1 abre com os extras marcados, uma vez só)
+  var freeOf = null, freeMarcado = false, freeAvisou = false, freeFalhas = 0;
+  var pedePacote = qs.get("pacote") === "1", pacoteAplicado = false, pacoteAtivo = false;
 
 
   function zap(texto) { return ZAP + (texto ? "?text=" + encodeURIComponent(texto) : ""); }
@@ -493,8 +507,33 @@
   }
   // TANQUEOFERTA-FIM
 
+  // T45837 (CEO 24/12/2026): Free time (extra 36) com o desconto já aprovado na oferta da devolução (T41687), somado ao MESMO
+  // pagamento, e o Pacote Viagem Tranquila: o link abre com Full + Tanque + Free time marcados quando o motor diz (link de robô)
+  // ou o endereço pede (?pacote=1). Só texto e soma: valores do motor, que recalcula e confere o total (valor_visto).
+  // FREEOFERTA-INI
+  function ofertaFreeDaTela(x) {
+    var o = x && x.oferta_free;
+    if (!o || typeof o !== "object" || !x.valor || x.valor.moeda !== "BRL" || o.moeda !== "BRL") return null;
+    var pct = Number(o.pct), v = Number(o.valor), cheio = Number(o.valor_cheio);
+    if (!isFinite(pct) || !isFinite(v) || !isFinite(cheio) || pct < 0 || pct > 60 || !(v > 0) || v > 1000 || cheio < v) return null;
+    return { pct: pct, valor: Math.round(v * 100) / 100, valor_cheio: Math.round(cheio * 100) / 100 };
+  }
+  function freeValeNo(m, fr) { return !!(fr && m && m.moeda === "BRL"); }
+  function tituloFree(fr) { return fr.pct > 0 ? "Adicionar free time com " + String(fr.pct).replace(".", ",") + "% de desconto" : "Adicionar free time"; }
+  /** Soma o free time (marcado, forma em reais) a um total já calculado. */
+  function comFreeSomado(total, m, fr, marcado) {
+    return marcado && freeValeNo(m, fr) ? Math.round((Number(total) + fr.valor) * 100) / 100 : Number(total);
+  }
+  /** O motor diz se este link abre com o pacote marcado. Qualquer resposta estranha = não. */
+  function pacoteDaTela(x) { var p = x && x.pacote; return !!(p && typeof p === "object" && p.ativo === true); }
+  /** O que o pacote marca: só o que tem oferta na tela (nunca marca caixa escondida). */
+  function marcarPacote(fo, to, fr) { return { full: !!fo, tanque: !!to, free: !!fr }; }
+  // FREEOFERTA-FIM
+  /** Total que a tela mostra para a forma: reserva + Full + Tanque + Free time marcados. */
+  function totalTela(m) { return comFreeSomado(valorComExtras(m, fullOf, fullMarcado, tanqueOf, tanqueMarcado), m, freeOf, freeMarcado); }
+
   function rotuloBotao(m) {
-    var v = moeda(valorComExtras(m, fullOf, fullMarcado, tanqueOf, tanqueMarcado), m.moeda);
+    var v = moeda(totalTela(m), m.moeda);
     if (m.id === "pix") return "Gerar Pix de " + v;
     if (m.parcelas_max > 1) return "Pagar " + v + " em até " + m.parcelas_max + "x";
     return "Pagar " + v;
@@ -580,7 +619,7 @@
 
   // Selo do valor de cada forma (com o Full quando a caixa está marcada e a forma é em reais)
   function preencherSelo(selo, m) {
-    var v = valorComExtras(m, fullOf, fullMarcado, tanqueOf, tanqueMarcado), comFull = v !== Number(m.valor);
+    var v = totalTela(m), comFull = v !== Number(m.valor);
     selo.textContent = moeda(v, m.moeda);
     // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
     if (m.desconto_pct && m.valor_sem_desconto) {
@@ -622,8 +661,31 @@
         tbox.classList.remove("esconde");
       }
     } catch (e) { tanqueOf = null; tanqueMarcado = false; try { $("tanque-oferta").classList.add("esconde"); } catch (e2) {} }
+    // T45837: caixa do Free time (mesma lógica; falha ou sem oferta = caixa escondida) e faixa do pacote
+    try {
+      var fbox = $("free-oferta"), fck = $("free-check");
+      if (!freeOf || !dados) { fbox.classList.add("esconde"); freeMarcado = false; }
+      else {
+        var fvale = !escolhido || freeValeNo(escolhido, freeOf);
+        $("free-titulo").textContent = tituloFree(freeOf);
+        $("free-preco").textContent = "";
+        if (freeOf.valor_cheio > freeOf.valor) {
+          var fs = document.createElement("s"); fs.textContent = moeda(freeOf.valor_cheio, "BRL");
+          var fb = document.createElement("b"); fb.textContent = moeda(freeOf.valor, "BRL");
+          $("free-preco").appendChild(document.createTextNode("de ")); $("free-preco").appendChild(fs);
+          $("free-preco").appendChild(document.createTextNode(" por ")); $("free-preco").appendChild(fb);
+        } else $("free-preco").textContent = moeda(freeOf.valor, "BRL");
+        if (!fvale) $("free-preco").appendChild(document.createTextNode(" · só no Pix ou no cartão em reais"));
+        fck.checked = freeMarcado && fvale; fck.disabled = !fvale;
+        fbox.classList.toggle("marcado", freeMarcado && fvale);
+        fbox.classList.toggle("desligada", !fvale);
+        fbox.classList.remove("esconde");
+      }
+      $("pacote-faixa").classList.toggle("esconde", !(pacoteAtivo && (fullOf || tanqueOf || freeOf)));
+    } catch (e) { freeOf = null; freeMarcado = false; try { $("free-oferta").classList.add("esconde"); $("pacote-faixa").classList.add("esconde"); } catch (e2) {} }
     // T39394 × T41577 × T41689: a carteira (Apple/Google Pay) cobra só a reserva; com o Full ou o Tanque marcado os botões dela somem
     var cw = $("carteiras"); if (cw) cw.classList.toggle("oculta-full", !!((fullMarcado && fullOf) || (tanqueMarcado && tanqueOf)));
+    if (cw && freeMarcado && freeOf) cw.classList.add("oculta-full");
     if (!dados || !dados.metodos) return;
     var bs = $("metodos").querySelectorAll(".metodo");
     for (var i = 0; i < bs.length; i++) {
@@ -633,11 +695,13 @@
     }
     var emReais = dados.valor && dados.valor.moeda === "BRL" && (!escolhido || escolhido.moeda === "BRL");
     var sf = fullMarcado && fullOf && emReais ? fullOf.valor : 0, st = tanqueMarcado && tanqueOf && emReais ? tanqueOf.valor : 0;
+    var sl = freeMarcado && freeOf && emReais ? freeOf.valor : 0;
     var partes = [];
     if (sf) partes.push("o Seguro Full (" + moeda(sf, "BRL") + ")");
     if (st) partes.push("o Tanque cheio (" + moeda(st, "BRL") + ")");
-    $("resumo-total").textContent = partes.length ? moeda(Math.round((Number(dados.valor.brl) + sf + st) * 100) / 100, "BRL") : valorPrincipal(dados);
-    $("resumo-alt").textContent = partes.length ? "Inclui " + partes.join(" e ") : valorAlternativo(dados);
+    if (sl) partes.push("o Free time (" + moeda(sl, "BRL") + ")");
+    $("resumo-total").textContent = partes.length ? moeda(Math.round((Number(dados.valor.brl) + sf + st + sl) * 100) / 100, "BRL") : valorPrincipal(dados);
+    $("resumo-alt").textContent = partes.length ? "Inclui " + (partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes[partes.length - 1] : partes[0]) : valorAlternativo(dados);
     if (escolhido) $("btn-pagar").textContent = rotuloBotao(escolhido);
   }
 
@@ -651,7 +715,16 @@
     // T41689: qualquer erro ao ler a oferta do tanque = sem caixa (o pagamento segue normal)
     try { tanqueOf = tanqueFalhas >= 2 ? null : ofertaTanqueDaTela(x); } catch (e) { tanqueOf = null; }
     if (!tanqueOf) tanqueMarcado = false;
-    if (pacote && !pacoteAplicado) { pacoteAplicado = true; fullMarcado = !!fullOf; tanqueMarcado = !!tanqueOf; }
+    // T45837: Free time (falha = sem caixa) e, na 1ª tela, o pacote marca o que foi oferecido (o cliente desmarca o que não quiser)
+    try { freeOf = freeFalhas >= 2 ? null : ofertaFreeDaTela(x); } catch (e) { freeOf = null; }
+    if (!freeOf) freeMarcado = false;
+    try {
+      if (!pacoteAplicado && pacoteDaTela(x)) {
+        pacoteAplicado = true;
+        var pm = marcarPacote(fullOf, tanqueOf, freeOf);
+        if (pm.full || pm.tanque || pm.free) { fullMarcado = pm.full; tanqueMarcado = pm.tanque; freeMarcado = pm.free; pacoteAtivo = true; }
+      }
+    } catch (e) { pacoteAtivo = false; }
     // Tarefa 22371: câmbio da FRC × comercial do dia e quanto o cliente ganha (só link em R$, só quando há ganho)
     var cg = $("cambio-ganho"), cb = x.cambio;
     cg.textContent = "";
@@ -887,6 +960,10 @@
     if (comFull) { corpo.com_full = true; corpo.valor_visto = valorComFull(escolhido, fullOf, true); }
     var comTanque = tanqueMarcado && tanqueValeNo(escolhido, tanqueOf);
     if (comTanque) { corpo.com_tanque = true; corpo.valor_visto = valorComExtras(escolhido, fullOf, comFull, tanqueOf, true); }
+    // T45837: Free time marcado vai junto (o motor confere o total); pacote = registro de que o link abriu com os extras marcados
+    var comFree = freeMarcado && freeValeNo(escolhido, freeOf);
+    if (comFree) { corpo.com_free = true; corpo.valor_visto = comFreeSomado(valorComExtras(escolhido, fullOf, comFull, tanqueOf, comTanque), escolhido, freeOf, true); }
+    if (pacoteAtivo) corpo.pacote = true;
     api(corpo).then(function (d) {
       btn.disabled = false; btn.textContent = rotuloBotao(escolhido);
       if (!d.ok) {
@@ -895,6 +972,12 @@
         // T41577: o valor do Full (ou da forma) mudou entre a tela e o clique: relê e mostra o valor novo antes de pagar.
         // Na 2ª vez seguida a caixa some (o cliente paga a reserva normalmente).
         if ((comFull || comTanque) && d.erro === "oferta_mudou") { if (comFull) fullFalhas++; if (comTanque) tanqueFalhas++; recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
+        // T45837: falha aberta do Free time: valor mudou = relê; não deu para incluir = a caixa some e o cliente paga sem ele
+        if (comFree && d.erro === "oferta_mudou") { freeFalhas++; recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
+        if (comFree && (d.erro === "metodo_indisponivel" || d.estado === "indisponivel")) {
+          freeFalhas = 2; freeOf = null; freeMarcado = false; pintarFull();
+          toast("Não deu para incluir o free time agora. Confira o valor e pague sem ele."); return;
+        }
         // Fase 2: forma indisponível agora (ou o provedor não respondeu) — fica na escolha para tentar outra
         if (dados && dados.metodos && dados.metodos.length > 1 && (d.erro === "metodo_indisponivel" || d.estado === "indisponivel")) {
           toast("Esta forma não está disponível agora. Tente de novo ou escolha outra.");
@@ -941,8 +1024,13 @@
     pintarFull();
     if (tanqueMarcado && !tanqueAvisou) { tanqueAvisou = true; api({ acao: "oferta_tanque", c: codigo, marcado: true }).catch(function () {}); }
   });
+  $("free-check").addEventListener("change", function () {
+    freeMarcado = !!this.checked && !!freeOf;
+    pintarFull();
+    if (freeMarcado && !freeAvisou) { freeAvisou = true; api({ acao: "oferta_free", c: codigo, marcado: true }).catch(function () {}); }
+  });
   function recarregarEscolha(aviso) {
-    api({ acao: "consultar", c: codigo }).then(function (x) {
+    api({ acao: "consultar", c: codigo, pacote: pedePacote }).then(function (x) {
       if (!x.ok) { telaInforme(x.estado === "vencido" ? "vencido" : "erro", dados); return; }
       if (reagir(x.estado)) return;
       if (x.estado !== "aberto" || !x.metodos || !x.metodos.length) { telaInforme("erro", x); return; }
@@ -968,7 +1056,7 @@
 
   // Início
   if (!/^frc-[mt]-[A-Za-z0-9_-]{22}$/.test(codigo)) { telaInforme("erro", null); return; }
-  api({ acao: "consultar", c: codigo }).then(function (x) {
+  api({ acao: "consultar", c: codigo, pacote: pedePacote }).then(function (x) {
     dados = x;
     if (!x.ok) { telaInforme(x.estado === "vencido" ? "vencido" : "erro", null); return; }
     if (x.estado === "pago") { telaInforme(volta === "ok" ? "aprovado" : "pago", x); return; }
