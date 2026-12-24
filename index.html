@@ -478,7 +478,7 @@
     if (!isFinite(pct) || !isFinite(v) || !isFinite(cheio) || pct < 5 || pct > 70 || !(v > 0) || !(cheio > v)) return null;
     return { pct: pct, valor: Math.round(v * 100) / 100, valor_cheio: Math.round(cheio * 100) / 100 };
   }
-  function fullValeNo(m, of) { return !!(of && m && m.moeda === "BRL"); }
+  function fullValeNo(m, of) { return !!(of && m && m.moeda === "BRL" && !m.escada); } // T46763: degrau da escada não leva extra
   function valorComFull(m, of, marcado) {
     var b = Number(m.valor);
     return marcado && fullValeNo(m, of) ? Math.round((b + of.valor) * 100) / 100 : b;
@@ -496,7 +496,7 @@
     if (!isFinite(v) || !isFinite(p) || !(v > 0) || p < 30 || p > 300) return null;
     return { valor: Math.round(v * 100) / 100, preco_usd: p };
   }
-  function tanqueValeNo(m, to) { return !!(to && m && m.moeda === "BRL"); }
+  function tanqueValeNo(m, to) { return !!(to && m && m.moeda === "BRL" && !m.escada); } // T46763
   function tituloTanque(to) { return "Adicionar tanque cheio"; }
   /** Total da forma com os extras marcados (Full e/ou Tanque), só em reais. */
   function valorComExtras(m, fo, fm, to, tm) {
@@ -519,7 +519,7 @@
     if (!isFinite(pct) || !isFinite(v) || !isFinite(cheio) || pct < 0 || pct > 60 || !(v > 0) || v > 1000 || cheio < v) return null;
     return { pct: pct, valor: Math.round(v * 100) / 100, valor_cheio: Math.round(cheio * 100) / 100 };
   }
-  function freeValeNo(m, fr) { return !!(fr && m && m.moeda === "BRL"); }
+  function freeValeNo(m, fr) { return !!(fr && m && m.moeda === "BRL" && !m.escada); } // T46763
   function tituloFree(fr) { return fr.pct > 0 ? "Adicionar free time com " + String(fr.pct).replace(".", ",") + "% de desconto" : "Adicionar free time"; }
   /** Soma o free time (marcado, forma em reais) a um total já calculado. */
   function comFreeSomado(total, m, fr, marcado) {
@@ -602,6 +602,21 @@
   // CARTEIRA-FIM
 
   function escolhaTemDesconto() { return !!(dados && dados.metodos && dados.metodos.some(function (z) { return z.desconto_pct; })); }
+
+  // T46763 (CEO 24/12/2026): escada de pagamento (Pix · 3x com desconto · 6x com desconto · 10x). O motor manda os degraus
+  // como formas "cartao_3x"/"cartao_6x" (com m.escada); valores e % vêm sempre do motor. Funções puras (tests/escada.test.mjs).
+  // ESCADA-INI
+  function ehEscada(m) { return !!(m && m.escada && (m.id === "cartao_3x" || m.id === "cartao_6x")); }
+  function textoExtraFora(m) { return ehEscada(m) ? " · não vale no cartão com desconto" : " · só no Pix ou no cartão em reais"; }
+  function notaSemEscolha(ms) {
+    var lista = ms || [];
+    if (lista.some(function (z) { return ehEscada(z) && Number(z.desconto_pct) > 0; })) return "Pix à vista ou cartão em menos parcelas: você paga menos. ";
+    if (lista.some(function (z) { return z && z.desconto_pct; })) return "No Pix à vista você paga menos. ";
+    return "Pix ou cartão: o valor é o mesmo. ";
+  }
+  // o valor do degrau vai junto: o motor confere com o do banco (mudou = a tela recarrega e mostra o novo)
+  function valorVistoEscada(m) { return ehEscada(m) && Number(m.valor) > 0 ? Number(m.valor) : null; }
+  // ESCADA-FIM
   function selecionar(m) {
     escolhido = m;
     var bs = $("metodos").querySelectorAll(".metodo");
@@ -609,7 +624,7 @@
     $("btn-pagar").disabled = !m;
     $("btn-pagar").textContent = m ? rotuloBotao(m) : "Escolha a forma de pagamento";
     if (fullOf || tanqueOf) pintarFull();
-    if (!m) { $("nota-metodo").textContent = (escolhaTemDesconto() ? "No Pix à vista você paga menos. " : "Pix ou cartão: o valor é o mesmo. ") + "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento."; return; }
+    if (!m) { $("nota-metodo").textContent = notaSemEscolha(dados && dados.metodos) + "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento."; return; }
     $("nota-metodo").textContent = m.id === "pix"
       ? (linhaDescontoPix(m) ? linhaDescontoPix(m) + ". " : "") + "O Pix é gerado em nome da Florida Rental Car. Confira o nome antes de pagar."
       : "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento. A FRC não vê nem guarda o número do seu cartão.";
@@ -618,7 +633,7 @@
   // T22380: "Sem juros" só quando o VALOR confirma: parcela × n (ou o total do cartão) não passa do total à vista. Nunca pelo texto da oferta.
   // SEMJUROS-INI
   function semJurosPeloValor(m, x) {
-    if (!m || m.id !== "cartao" || !(m.parcelas_max > 1)) return false;
+    if (!m || !(m.id === "cartao" || m.id === "cartao_3x" || m.id === "cartao_6x") || !(m.parcelas_max > 1)) return false; // T46763: degraus da escada
     var base = Number(m.valor_sem_desconto != null ? m.valor_sem_desconto : (x && x.valor && x.valor.moeda === "BRL" ? x.valor.brl : NaN));
     var total = Number(m.valor);
     if (m.valor_parcela != null) total = Number(m.valor_parcela) * m.parcelas_max;
@@ -650,7 +665,7 @@
       var b = document.createElement("b"); b.textContent = moeda(fullOf.valor, "BRL");
       $("full-preco").appendChild(document.createTextNode("de ")); $("full-preco").appendChild(s);
       $("full-preco").appendChild(document.createTextNode(" por ")); $("full-preco").appendChild(b);
-      if (!vale) $("full-preco").appendChild(document.createTextNode(" · só no Pix ou no cartão em reais"));
+      if (!vale) $("full-preco").appendChild(document.createTextNode(textoExtraFora(escolhido)));
       ck.checked = fullMarcado && vale; ck.disabled = !vale;
       box.classList.toggle("marcado", fullMarcado && vale);
       box.classList.toggle("desligada", !vale);
@@ -663,7 +678,7 @@
       else {
         var tvale = !escolhido || tanqueValeNo(escolhido, tanqueOf);
         $("tanque-titulo").textContent = tituloTanque(tanqueOf);
-        $("tanque-preco").textContent = moeda(tanqueOf.valor, "BRL") + (tvale ? "" : " · só no Pix ou no cartão em reais");
+        $("tanque-preco").textContent = moeda(tanqueOf.valor, "BRL") + (tvale ? "" : textoExtraFora(escolhido));
         tck.checked = tanqueMarcado && tvale; tck.disabled = !tvale;
         tbox.classList.toggle("marcado", tanqueMarcado && tvale);
         tbox.classList.toggle("desligada", !tvale);
@@ -684,7 +699,7 @@
           $("free-preco").appendChild(document.createTextNode("de ")); $("free-preco").appendChild(fs);
           $("free-preco").appendChild(document.createTextNode(" por ")); $("free-preco").appendChild(fb);
         } else $("free-preco").textContent = moeda(freeOf.valor, "BRL");
-        if (!fvale) $("free-preco").appendChild(document.createTextNode(" · só no Pix ou no cartão em reais"));
+        if (!fvale) $("free-preco").appendChild(document.createTextNode(textoExtraFora(escolhido)));
         fck.checked = freeMarcado && fvale; fck.disabled = !fvale;
         fbox.classList.toggle("marcado", freeMarcado && fvale);
         fbox.classList.toggle("desligada", !fvale);
@@ -984,6 +999,8 @@
     var comFree = freeMarcado && freeValeNo(escolhido, freeOf);
     if (comFree) { corpo.com_free = true; corpo.valor_visto = comFreeSomado(valorComExtras(escolhido, fullOf, comFull, tanqueOf, comTanque), escolhido, freeOf, true); }
     if (pacoteAtivo) corpo.pacote = true;
+    // T46763: degrau da escada (sem extras, que não valem nele): o valor mostrado vai junto
+    if (!comFull && !comTanque && !comFree && valorVistoEscada(escolhido) !== null) corpo.valor_visto = valorVistoEscada(escolhido);
     api(corpo).then(function (d) {
       btn.disabled = false; btn.textContent = rotuloBotao(escolhido);
       if (!d.ok) {
@@ -994,6 +1011,8 @@
         if ((comFull || comTanque) && d.erro === "oferta_mudou") { if (comFull) fullFalhas++; if (comTanque) tanqueFalhas++; recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
         // T45837: falha aberta do Free time: valor mudou = relê; não deu para incluir = a caixa some e o cliente paga sem ele
         if (comFree && d.erro === "oferta_mudou") { freeFalhas++; recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
+        // T46763: a escada (ou o desconto) mudou entre a tela e o clique: relê e mostra as formas e valores novos
+        if (!comFull && !comTanque && !comFree && d.erro === "oferta_mudou") { recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
         if (comFree && (d.erro === "metodo_indisponivel" || d.estado === "indisponivel")) {
           freeFalhas = 2; freeOf = null; freeMarcado = false; pintarFull();
           toast("Não deu para incluir o free time agora. Confira o valor e pague sem ele."); return;
