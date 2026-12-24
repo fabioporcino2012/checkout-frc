@@ -446,8 +446,8 @@
   function valorPrincipal(x) { return x.valor.moeda === "USD" ? moeda(x.valor.usd, "USD") : moeda(x.valor.brl, "BRL"); }
   function valorAlternativo(x) {
     if (x.valor.moeda === "USD") return x.valor.brl ? "≈ " + moeda(x.valor.brl, "BRL") + " (câmbio do pedido)" : "";
-    // 12/12/2026 (tarefa 14916): dólar da FRC = R$ ÷ 4,99 (o mesmo da cotação e do HQ), não o câmbio de mercado do motor
-    return x.valor.brl ? "≈ " + moeda(Math.round(Number(x.valor.brl) / 4.99 * 100) / 100, "USD") : "";
+    // T44469: o dólar vem do motor (câmbio travado da reserva no HQ). Sem ele, não mostra dólar: nunca câmbio fixo.
+    return x.valor.usd ? "≈ " + moeda(x.valor.usd, "USD") : "";
   }
 
   function preencherResumo(x, pai) {
