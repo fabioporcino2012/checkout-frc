@@ -272,6 +272,15 @@
             </details>
           </div>
         </div>
+        <!-- T41689: Tanque cheio a preço cheio, somado ao mesmo pagamento (extra 47 do HQ). Valor vem do motor. -->
+        <div class="full-oferta esconde" id="tanque-oferta">
+          <input type="checkbox" id="tanque-check" aria-describedby="tanque-preco tanque-det" />
+          <div>
+            <label class="full-t" for="tanque-check" id="tanque-titulo"></label>
+            <p class="preco" id="tanque-preco"></p>
+            <p class="det" id="tanque-det">O carro sai com o tanque cheio e você devolve com qualquer nível, sem cobrança. Somado a este mesmo pagamento. <span class="en">Full tank included: return the car with any fuel level. Added to this same payment.</span></p>
+          </div>
+        </div>
         <button class="btn btn-p" id="btn-pagar" type="button"></button>
         <!-- T39394: carteira digital. Só aparece em link de cartão em reais, com a chave ligada e em aparelho compatível. -->
         <div class="carteiras esconde" id="carteiras">
@@ -374,6 +383,8 @@
   var dados = null, escolhido = null, destinoUrl = null, pollTimer = null, pollDesde = 0, saiuEm = 0;
   // T41577: oferta do Seguro Full (vem do motor em "consultar"); a caixa nasce desmarcada
   var fullOf = null, fullMarcado = false, fullAvisou = false, fullFalhas = 0;
+  // T41689: Tanque cheio (mesma regra; caixa desmarcada por padrão)
+  var tanqueOf = null, tanqueMarcado = false, tanqueAvisou = false, tanqueFalhas = 0;
 
 
   function zap(texto) { return ZAP + (texto ? "?text=" + encodeURIComponent(texto) : ""); }
@@ -458,8 +469,30 @@
   function tituloFull(of) { return "Adicionar Seguro Full com " + String(of.pct).replace(".", ",") + "% de desconto"; }
   // FULLOFERTA-FIM
 
+  // T41689 (CEO 24/12/2026): Tanque cheio a preço cheio, somado ao MESMO pagamento (sozinho ou junto com o Full). O valor vem do
+  // motor (oferta_tanque); o motor recalcula e confere o total (valor_visto) antes de criar a cobrança.
+  // TANQUEOFERTA-INI
+  function ofertaTanqueDaTela(x) {
+    var o = x && x.oferta_tanque;
+    if (!o || typeof o !== "object" || !x.valor || x.valor.moeda !== "BRL" || o.moeda !== "BRL") return null;
+    var v = Number(o.valor), p = Number(o.preco_usd);
+    if (!isFinite(v) || !isFinite(p) || !(v > 0) || p < 30 || p > 300) return null;
+    return { valor: Math.round(v * 100) / 100, preco_usd: p };
+  }
+  function tanqueValeNo(m, to) { return !!(to && m && m.moeda === "BRL"); }
+  function tituloTanque(to) { return "Adicionar tanque cheio (" + String(Math.round(to.valor * 100) / 100).replace(".", ",") + " reais)"; }
+  /** Total da forma com os extras marcados (Full e/ou Tanque), só em reais. */
+  function valorComExtras(m, fo, fm, to, tm) {
+    var b = Number(m.valor), soma = 0;
+    if (!m || m.moeda !== "BRL") return b;
+    if (fm && fo) soma += fo.valor;
+    if (tm && to) soma += to.valor;
+    return Math.round((b + soma) * 100) / 100;
+  }
+  // TANQUEOFERTA-FIM
+
   function rotuloBotao(m) {
-    var v = moeda(valorComFull(m, fullOf, fullMarcado), m.moeda);
+    var v = moeda(valorComExtras(m, fullOf, fullMarcado, tanqueOf, tanqueMarcado), m.moeda);
     if (m.id === "pix") return "Gerar Pix de " + v;
     if (m.parcelas_max > 1) return "Pagar " + v + " em até " + m.parcelas_max + "x";
     return "Pagar " + v;
@@ -525,7 +558,7 @@
     for (var i = 0; i < bs.length; i++) bs[i].setAttribute("aria-checked", m && bs[i].dataset.id === m.id ? "true" : "false");
     $("btn-pagar").disabled = !m;
     $("btn-pagar").textContent = m ? rotuloBotao(m) : "Escolha a forma de pagamento";
-    if (fullOf) pintarFull();
+    if (fullOf || tanqueOf) pintarFull();
     if (!m) { $("nota-metodo").textContent = (escolhaTemDesconto() ? "No Pix à vista você paga menos. " : "Pix ou cartão: o valor é o mesmo. ") + "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento."; return; }
     $("nota-metodo").textContent = m.id === "pix"
       ? (linhaDescontoPix(m) ? linhaDescontoPix(m) + ". " : "") + "O Pix é gerado em nome da Florida Rental Car. Confira o nome antes de pagar."
@@ -545,11 +578,11 @@
 
   // Selo do valor de cada forma (com o Full quando a caixa está marcada e a forma é em reais)
   function preencherSelo(selo, m) {
-    var v = valorComFull(m, fullOf, fullMarcado), comFull = v !== Number(m.valor);
+    var v = valorComExtras(m, fullOf, fullMarcado, tanqueOf, tanqueMarcado), comFull = v !== Number(m.valor);
     selo.textContent = moeda(v, m.moeda);
     // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
     if (m.desconto_pct && m.valor_sem_desconto) {
-      var de = document.createElement("s"); de.className = "de"; de.textContent = moeda(comFull ? Math.round((Number(m.valor_sem_desconto) + fullOf.valor) * 100) / 100 : m.valor_sem_desconto, m.moeda);
+      var de = document.createElement("s"); de.className = "de"; de.textContent = moeda(comFull ? Math.round((Number(m.valor_sem_desconto) + (v - Number(m.valor))) * 100) / 100 : m.valor_sem_desconto, m.moeda);
       var eco = document.createElement("span"); eco.className = "eco"; eco.textContent = "Economize " + moeda(Math.round((m.valor_sem_desconto - m.valor) * 100) / 100, m.moeda);
       selo.textContent = ""; selo.appendChild(de); selo.appendChild(document.createTextNode(moeda(v, m.moeda))); selo.appendChild(eco);
     }
@@ -573,8 +606,22 @@
       box.classList.toggle("desligada", !vale);
       box.classList.remove("esconde");
     }
-    // T39394 × T41577: a carteira (Apple/Google Pay) cobra só a reserva; com o Full marcado os botões dela somem
-    var cw = $("carteiras"); if (cw) cw.classList.toggle("oculta-full", !!(fullMarcado && fullOf));
+    // T41689: caixa do Tanque cheio (mesma lógica; falha ou sem oferta = caixa escondida)
+    try {
+      var tbox = $("tanque-oferta"), tck = $("tanque-check");
+      if (!tanqueOf || !dados) { tbox.classList.add("esconde"); tanqueMarcado = false; }
+      else {
+        var tvale = !escolhido || tanqueValeNo(escolhido, tanqueOf);
+        $("tanque-titulo").textContent = tituloTanque(tanqueOf);
+        $("tanque-preco").textContent = moeda(tanqueOf.valor, "BRL") + (tvale ? "" : " · só no Pix ou no cartão em reais");
+        tck.checked = tanqueMarcado && tvale; tck.disabled = !tvale;
+        tbox.classList.toggle("marcado", tanqueMarcado && tvale);
+        tbox.classList.toggle("desligada", !tvale);
+        tbox.classList.remove("esconde");
+      }
+    } catch (e) { tanqueOf = null; tanqueMarcado = false; try { $("tanque-oferta").classList.add("esconde"); } catch (e2) {} }
+    // T39394 × T41577 × T41689: a carteira (Apple/Google Pay) cobra só a reserva; com o Full ou o Tanque marcado os botões dela somem
+    var cw = $("carteiras"); if (cw) cw.classList.toggle("oculta-full", !!((fullMarcado && fullOf) || (tanqueMarcado && tanqueOf)));
     if (!dados || !dados.metodos) return;
     var bs = $("metodos").querySelectorAll(".metodo");
     for (var i = 0; i < bs.length; i++) {
@@ -582,9 +629,13 @@
       var selo = bs[i].querySelector(".selo");
       if (m && selo) preencherSelo(selo, m);
     }
-    var comFull = fullMarcado && fullOf && dados.valor && dados.valor.moeda === "BRL" && (!escolhido || fullValeNo(escolhido, fullOf));
-    $("resumo-total").textContent = comFull ? moeda(Math.round((Number(dados.valor.brl) + fullOf.valor) * 100) / 100, "BRL") : valorPrincipal(dados);
-    $("resumo-alt").textContent = comFull ? "Inclui o Seguro Full (" + moeda(fullOf.valor, "BRL") + ")" : valorAlternativo(dados);
+    var emReais = dados.valor && dados.valor.moeda === "BRL" && (!escolhido || escolhido.moeda === "BRL");
+    var sf = fullMarcado && fullOf && emReais ? fullOf.valor : 0, st = tanqueMarcado && tanqueOf && emReais ? tanqueOf.valor : 0;
+    var partes = [];
+    if (sf) partes.push("o Seguro Full (" + moeda(sf, "BRL") + ")");
+    if (st) partes.push("o Tanque cheio (" + moeda(st, "BRL") + ")");
+    $("resumo-total").textContent = partes.length ? moeda(Math.round((Number(dados.valor.brl) + sf + st) * 100) / 100, "BRL") : valorPrincipal(dados);
+    $("resumo-alt").textContent = partes.length ? "Inclui " + partes.join(" e ") : valorAlternativo(dados);
     if (escolhido) $("btn-pagar").textContent = rotuloBotao(escolhido);
   }
 
@@ -595,6 +646,9 @@
     $("resumo-alt").textContent = valorAlternativo(x);
     fullOf = fullFalhas >= 2 ? null : ofertaFullDaTela(x);
     if (!fullOf) fullMarcado = false;
+    // T41689: qualquer erro ao ler a oferta do tanque = sem caixa (o pagamento segue normal)
+    try { tanqueOf = tanqueFalhas >= 2 ? null : ofertaTanqueDaTela(x); } catch (e) { tanqueOf = null; }
+    if (!tanqueOf) tanqueMarcado = false;
     // Tarefa 22371: câmbio da FRC × comercial do dia e quanto o cliente ganha (só link em R$, só quando há ganho)
     var cg = $("cambio-ganho"), cb = x.cambio;
     cg.textContent = "";
@@ -828,6 +882,8 @@
     var comFull = fullMarcado && fullValeNo(escolhido, fullOf);
     var corpo = { acao: "escolher", c: codigo, metodo: escolhido.id };
     if (comFull) { corpo.com_full = true; corpo.valor_visto = valorComFull(escolhido, fullOf, true); }
+    var comTanque = tanqueMarcado && tanqueValeNo(escolhido, tanqueOf);
+    if (comTanque) { corpo.com_tanque = true; corpo.valor_visto = valorComExtras(escolhido, fullOf, comFull, tanqueOf, true); }
     api(corpo).then(function (d) {
       btn.disabled = false; btn.textContent = rotuloBotao(escolhido);
       if (!d.ok) {
@@ -835,7 +891,7 @@
         if (reagir(d.estado)) return;
         // T41577: o valor do Full (ou da forma) mudou entre a tela e o clique: relê e mostra o valor novo antes de pagar.
         // Na 2ª vez seguida a caixa some (o cliente paga a reserva normalmente).
-        if (comFull && d.erro === "oferta_mudou") { fullFalhas++; recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
+        if ((comFull || comTanque) && d.erro === "oferta_mudou") { if (comFull) fullFalhas++; if (comTanque) tanqueFalhas++; recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
         // Fase 2: forma indisponível agora (ou o provedor não respondeu) — fica na escolha para tentar outra
         if (dados && dados.metodos && dados.metodos.length > 1 && (d.erro === "metodo_indisponivel" || d.estado === "indisponivel")) {
           toast("Esta forma não está disponível agora. Tente de novo ou escolha outra.");
@@ -876,6 +932,11 @@
     fullMarcado = !!this.checked && !!fullOf;
     pintarFull();
     if (fullMarcado && !fullAvisou) { fullAvisou = true; api({ acao: "oferta_full", c: codigo, marcado: true }).catch(function () {}); }
+  });
+  $("tanque-check").addEventListener("change", function () {
+    tanqueMarcado = !!this.checked && !!tanqueOf;
+    pintarFull();
+    if (tanqueMarcado && !tanqueAvisou) { tanqueAvisou = true; api({ acao: "oferta_tanque", c: codigo, marcado: true }).catch(function () {}); }
   });
   function recarregarEscolha(aviso) {
     api({ acao: "consultar", c: codigo }).then(function (x) {
