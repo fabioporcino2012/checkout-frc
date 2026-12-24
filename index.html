@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer" />
   <meta name="color-scheme" content="light" />
   <meta name="theme-color" content="#ffffff" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://reservas.floridarentalcar.com.br; connect-src 'self' https://abjzskmxfcqsxcoybsdg.supabase.co; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://pay.google.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://reservas.floridarentalcar.com.br https://www.gstatic.com; connect-src 'self' https://abjzskmxfcqsxcoybsdg.supabase.co https://pay.google.com https://google.com/pay; frame-src https://pay.google.com; base-uri 'none'; form-action 'none'" />
   <title>Pagamento seguro · Florida Rental Car</title>
   <meta name="description" content="Página segura de pagamento da sua reserva na Florida Rental Car, em Orlando. Pague com Pix ou cartão e receba a confirmação na hora." />
 
@@ -145,6 +145,16 @@
     .btn-zap { background: #fff; color: var(--success); border: 1px solid var(--borda); }
     .btn-zap:hover { border-color: var(--success); }
     .botoes { display: grid; gap: 10px; margin-top: 18px; }
+    /* T39394: carteira digital (Apple Pay / Google Pay) */
+    .carteiras { margin-top: 14px; }
+    .carteiras .ou { display: flex; align-items: center; gap: 10px; color: var(--suave); font-size: 13px; margin: 4px 0 12px; }
+    .carteiras .ou::before, .carteiras .ou::after { content: ""; flex: 1; height: 1px; background: var(--borda); }
+    .carteiras .ou span { white-space: nowrap; }
+    .cart-parc { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--suave); margin-bottom: 10px; }
+    .cart-parc select { flex: 1; min-height: 44px; border: 1px solid var(--borda); border-radius: var(--radius-sm); padding: 8px 10px; font: inherit; color: var(--texto); background: #fff; }
+    .cart-botoes { display: grid; gap: 10px; }
+    .cart-botoes > div, .cart-botoes button { width: 100%; min-height: 52px; }
+    .applepay { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: pay; -apple-pay-button-style: black; display: block; height: 52px; border-radius: var(--radius-sm); border: 0; cursor: pointer; }
     .nota { font-size: 14px; color: var(--suave); margin-top: 12px; display: flex; gap: 6px; align-items: flex-start; line-height: 1.45; }
     .nota svg { flex-shrink: 0; margin-top: 3px; color: var(--success); }
 
@@ -234,6 +244,15 @@
         <p class="mesmo-valor esconde" id="mesmo-valor">Mesmo valor no Pix ou no cartão (até 10x sem juros). <span class="en">Same total with Pix or card.</span></p>
         <div class="metodos" id="metodos" role="radiogroup" aria-label="Forma de pagamento" style="margin-top:16px"></div>
         <button class="btn btn-p" id="btn-pagar" type="button"></button>
+        <!-- T39394: carteira digital. Só aparece em link de cartão em reais, com a chave ligada e em aparelho compatível. -->
+        <div class="carteiras esconde" id="carteiras">
+          <p class="ou"><span>ou pague com a carteira do celular</span></p>
+          <label class="cart-parc esconde" id="cart-parc-box">Parcelas <select id="cart-parcelas" aria-label="Parcelas na carteira"></select></label>
+          <div class="cart-botoes">
+            <button class="applepay esconde" id="btn-applepay" type="button" lang="pt-BR" aria-label="Pagar com Apple Pay"></button>
+            <div id="gpay" class="esconde"></div>
+          </div>
+        </div>
         <p class="nota"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span id="nota-metodo">Os dados do cartão são digitados no ambiente seguro do sistema de pagamento. A FRC não vê nem guarda o número do seu cartão.</span></p>
         <p class="nota esconde" id="nota-validade"></p>
@@ -405,6 +424,51 @@
   }
   // PIXTAXA-FIM
 
+  // T39394 (CEO 23/12/2026): Apple Pay e Google Pay pelo Pagar.me. Funções puras (testadas em tests/carteira.test.mjs).
+  // CARTEIRA-INI
+  function parcelasCarteira(c) {
+    var n = Math.max(1, Math.min(12, Math.floor(Number(c && c.parcelas_max) || 1))), v = Number(c && c.valor), out = [];
+    for (var i = 1; i <= n; i++) {
+      var p = Math.floor(v / i * 100) / 100;
+      out.push({ n: i, rotulo: i === 1 ? "À vista: " + moeda(v, "BRL") : i + "x de " + moeda(p, "BRL") + " (total " + moeda(v, "BRL") + ")" });
+    }
+    return out;
+  }
+  function metodoGoogle(g) {
+    return {
+      type: "CARD",
+      parameters: { allowedAuthMethods: ["PAN_ONLY", "CRYPTOGRAM_3DS"], allowedCardNetworks: g.redes, billingAddressRequired: true,
+        billingAddressParameters: { format: "FULL", phoneNumberRequired: true } },
+      tokenizationSpecification: { type: "PAYMENT_GATEWAY", parameters: { gateway: g.gateway, gatewayMerchantId: g.gateway_merchant_id } }
+    };
+  }
+  function pedidoGoogle(c) {
+    var g = c.google_pay, info = { merchantName: g.merchant_nome };
+    if (g.merchant_id) info.merchantId = g.merchant_id;
+    return { apiVersion: 2, apiVersionMinor: 0, merchantInfo: info, allowedPaymentMethods: [metodoGoogle(g)], emailRequired: true,
+      transactionInfo: { totalPriceStatus: "FINAL", totalPrice: Number(c.valor).toFixed(2), currencyCode: "BRL", countryCode: "BR" } };
+  }
+  function pagadorGoogle(pd) {
+    var b = (pd && pd.paymentMethodData && pd.paymentMethodData.info && pd.paymentMethodData.info.billingAddress) || {};
+    return { nome: b.name || null, email: (pd && pd.email) || null, telefone: b.phoneNumber || null,
+      endereco: b.countryCode ? { pais: b.countryCode, estado: b.administrativeArea || null, cidade: b.locality || null, cep: b.postalCode || null,
+        linha1: b.address1 || null, linha2: [b.address2, b.address3].filter(Boolean).join(" ") || null } : null };
+  }
+  function pedidoApple(c) {
+    return { countryCode: "BR", currencyCode: "BRL", supportedNetworks: c.apple_pay.redes, merchantCapabilities: ["supports3DS"],
+      total: { label: c.apple_pay.nome, amount: Number(c.valor).toFixed(2), type: "final" },
+      requiredBillingContactFields: ["postalAddress", "name"], requiredShippingContactFields: ["email", "phone"] };
+  }
+  function pagadorApple(p) {
+    var b = (p && p.billingContact) || {}, s = (p && p.shippingContact) || {};
+    var nome = [b.givenName, b.familyName].filter(Boolean).join(" ") || [s.givenName, s.familyName].filter(Boolean).join(" ");
+    var l = b.addressLines || [];
+    return { nome: nome || null, email: s.emailAddress || null, telefone: s.phoneNumber || null,
+      endereco: b.countryCode ? { pais: b.countryCode, estado: b.administrativeArea || null, cidade: b.locality || null, cep: b.postalCode || null,
+        linha1: l[0] || null, linha2: l.slice(1).join(" ") || null } : null };
+  }
+  // CARTEIRA-FIM
+
   function escolhaTemDesconto() { return !!(dados && dados.metodos && dados.metodos.some(function (z) { return z.desconto_pct; })); }
   function selecionar(m) {
     escolhido = m;
@@ -480,9 +544,98 @@
       $("nota-validade").classList.remove("esconde");
     }
     setZap("Olá! Tenho uma dúvida sobre o pagamento da reserva nº " + (x.reserva && x.reserva.numero || "") + ".");
+    montarCarteiras(x);
     bloco("bloco-escolha");
     mostrar("tela-pagar");
   }
+
+  var gpayCliente = null, carteiraOcupada = false;
+  function parcelasEscolhidas() { var s = $("cart-parcelas"); return s && s.value ? Number(s.value) : 1; }
+  function montarCarteiras(x) {
+    var c = x.carteiras, box = $("carteiras");
+    box.classList.add("esconde"); $("btn-applepay").classList.add("esconde"); $("gpay").classList.add("esconde"); $("gpay").textContent = "";
+    if (!c || !(c.valor > 0)) return;
+    var sel = $("cart-parcelas"); sel.textContent = "";
+    parcelasCarteira(c).forEach(function (o) { var op = document.createElement("option"); op.value = String(o.n); op.textContent = o.rotulo; sel.appendChild(op); });
+    sel.value = String(Math.max(1, Math.min(c.parcelas_max || 1, 10)));
+    $("cart-parc-box").classList.toggle("esconde", !(c.parcelas_max > 1));
+    var mostrar = function () { box.classList.remove("esconde"); };
+    // Apple Pay: só no Safari com Apple Pay disponível
+    try {
+      if (c.apple_pay && window.ApplePaySession && ApplePaySession.supportsVersion && ApplePaySession.supportsVersion(3) && ApplePaySession.canMakePayments()) {
+        $("btn-applepay").classList.remove("esconde"); mostrar();
+      }
+    } catch (e) { /* sem Apple Pay neste aparelho */ }
+    // Google Pay: carrega a biblioteca do Google só quando o link tem a opção
+    if (c.google_pay) {
+      var sc = document.createElement("script"); sc.src = "https://pay.google.com/gp/p/js/pay.js"; sc.async = true;
+      sc.onload = function () {
+        try {
+          gpayCliente = new google.payments.api.PaymentsClient({ environment: c.google_pay.ambiente === "PRODUCTION" ? "PRODUCTION" : "TEST" });
+          var base = { apiVersion: 2, apiVersionMinor: 0, allowedPaymentMethods: [metodoGoogle(c.google_pay)] };
+          gpayCliente.isReadyToPay(base).then(function (r) {
+            if (!r || !r.result) return;
+            var b = gpayCliente.createButton({ onClick: function () { pagarGoogle(c); }, buttonColor: "black", buttonType: "pay", buttonSizeMode: "fill", buttonLocale: "pt", allowedPaymentMethods: base.allowedPaymentMethods });
+            $("gpay").appendChild(b); $("gpay").classList.remove("esconde"); mostrar();
+          }).catch(function () {});
+        } catch (e) { /* biblioteca não abriu: sem botão */ }
+      };
+      document.head.appendChild(sc);
+    }
+  }
+  // Resposta do motor para a carteira: pago / em análise / recusado / outro
+  function respostaCarteira(d) {
+    carteiraOcupada = false;
+    if (d.ok && d.estado === "pago") { reagir("pago"); return "ok"; }
+    if (reagir(d.estado)) return "fim";
+    if (d.erro === "processando" || d.erro === "em_andamento") {
+      bloco("bloco-aguardando");
+      $("aguardando-titulo").textContent = "Confirmando o seu pagamento…";
+      $("aguardando-texto").textContent = "O pagamento está em análise. Isso leva alguns instantes. Não pague de novo: esta tela mostra a confirmação sozinha.";
+      $("btn-reabrir").classList.add("esconde");
+      iniciarPolling();
+      return "espera";
+    }
+    if (d.erro === "recusado") { bloco("bloco-recusado"); return "recusado"; }
+    if (d.erro === "oferta_mudou") { toast("O valor deste link mudou. Atualizando…"); setTimeout(function () { location.reload(); }, 1500); return "erro"; }
+    toast("A carteira não está disponível agora. Use o botão de pagamento acima ou tente de novo.");
+    return "erro";
+  }
+  function pagarGoogle(c) {
+    if (carteiraOcupada || !gpayCliente) return;
+    carteiraOcupada = true;
+    var parc = parcelasEscolhidas();
+    gpayCliente.loadPaymentData(pedidoGoogle(c)).then(function (pd) {
+      var token = pd && pd.paymentMethodData && pd.paymentMethodData.tokenizationData && pd.paymentMethodData.tokenizationData.token;
+      if (!token) { carteiraOcupada = false; return; }
+      toast("Processando o pagamento…");
+      return api({ acao: "carteira", c: codigo, tipo: "google_pay", token: token, parcelas: parc, valor_visto: c.valor, pagador: pagadorGoogle(pd) }).then(respostaCarteira);
+    }).catch(function () { carteiraOcupada = false; /* cliente fechou a janela do Google ou falhou a rede */ });
+  }
+  function pagarApple(c) {
+    if (carteiraOcupada) return;
+    var s;
+    try { s = new ApplePaySession(3, pedidoApple(c)); } catch (e) { toast("Apple Pay não está disponível agora."); return; }
+    carteiraOcupada = true;
+    var parc = parcelasEscolhidas();
+    s.onvalidatemerchant = function (ev) {
+      api({ acao: "apple_sessao", c: codigo, validation_url: ev.validationURL }).then(function (r) {
+        if (r && r.ok && r.sessao) s.completeMerchantValidation(r.sessao); else { s.abort(); carteiraOcupada = false; toast("Apple Pay não está disponível agora."); }
+      }).catch(function () { try { s.abort(); } catch (e) {} carteiraOcupada = false; });
+    };
+    s.onpaymentauthorized = function (ev) {
+      var pg = ev.payment || {};
+      api({ acao: "carteira", c: codigo, tipo: "apple_pay", token: pg.token && pg.token.paymentData, parcelas: parc, valor_visto: c.valor, pagador: pagadorApple(pg) })
+        .then(function (d) {
+          var ok = d.ok && d.estado === "pago", espera = d.erro === "processando" || d.erro === "em_andamento";
+          s.completePayment(ok || espera ? ApplePaySession.STATUS_SUCCESS : ApplePaySession.STATUS_FAILURE);
+          respostaCarteira(d);
+        }).catch(function () { s.completePayment(ApplePaySession.STATUS_FAILURE); carteiraOcupada = false; });
+    };
+    s.oncancel = function () { carteiraOcupada = false; };
+    s.begin();
+  }
+  $("btn-applepay").addEventListener("click", function () { if (dados && dados.carteiras) pagarApple(dados.carteiras); });
 
   var INFORMES = {
     aprovado: { cls: "ok", ic: '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -601,7 +754,7 @@
         return;
       }
       destinoUrl = d.url;
-      $("btn-reabrir").href = d.url;
+      $("btn-reabrir").href = d.url; $("btn-reabrir").classList.remove("esconde");
       bloco("bloco-aguardando");
       iniciarPolling();
       if (aba && !aba.closed) {
