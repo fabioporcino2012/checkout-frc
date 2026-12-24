@@ -134,6 +134,21 @@
     .selo .eco { display: block; font-size: 12px; color: var(--success); font-weight: 600; }
     .trocar { margin-top: 10px; }
 
+    /* T41577: Seguro Full na mesma compra (caixa desmarcada por padrão) */
+    .full-oferta { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px dashed var(--success); border-radius: 12px; background: var(--success-suave); margin: 0 0 16px; }
+    .full-oferta.marcado { border-style: solid; box-shadow: 0 0 0 1px var(--success) inset; }
+    .full-oferta.desligada { opacity: .55; }
+    .full-oferta input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--success); flex-shrink: 0; cursor: pointer; }
+    .full-oferta .full-t { display: block; font-size: 16px; font-weight: 700; color: var(--titulo); cursor: pointer; line-height: 1.35; }
+    .full-oferta .preco { font-size: 15px; margin-top: 2px; }
+    .full-oferta .preco s { color: var(--suave); }
+    .full-oferta .preco b { color: var(--success); }
+    .full-oferta .det { font-size: 13px; color: var(--suave); line-height: 1.45; margin-top: 4px; }
+    .full-oferta details { font-size: 13px; color: var(--suave); line-height: 1.45; margin-top: 6px; }
+    .full-oferta summary { cursor: pointer; color: var(--titulo); font-weight: 600; }
+    .full-oferta details p { margin-top: 6px; }
+    .oculta-full { display: none !important; } /* carteira (T39394) ainda paga só a reserva: some com o Full marcado */
+
     /* Botões */
     .btn { width: 100%; min-height: 54px; padding: 16px 19px; border-radius: var(--radius-sm); font-family: var(--f-corpo); font-size: 17px; font-weight: 600; line-height: 1.2; cursor: pointer; border: 0; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; text-align: center; transition: background .15s, box-shadow .15s; }
     .btn-p { background: var(--red); color: #fff; box-shadow: 0 9px 22px rgba(227,33,4,.18); }
@@ -243,6 +258,20 @@
         <p class="en">How would you like to pay?</p>
         <p class="mesmo-valor esconde" id="mesmo-valor">Mesmo valor no Pix ou no cartão (até 10x sem juros). <span class="en">Same total with Pix or card.</span></p>
         <div class="metodos" id="metodos" role="radiogroup" aria-label="Forma de pagamento" style="margin-top:16px"></div>
+        <!-- T41577: Seguro Full somado ao mesmo pagamento. Texto da cobertura = descrição oficial do extra no HQ (site). -->
+        <div class="full-oferta esconde" id="full-oferta">
+          <input type="checkbox" id="full-check" aria-describedby="full-preco full-det" />
+          <div>
+            <label class="full-t" for="full-check" id="full-titulo"></label>
+            <p class="preco" id="full-preco"></p>
+            <p class="det" id="full-det">Tudo o que o Seguro Básico cobre e mais: pneus e bateria (reembolso pela nota até US$ 250 por ocorrência) e vidros e faróis sem custo. Somado a este mesmo pagamento. <span class="en">Full Coverage, added to this same payment.</span></p>
+            <details>
+              <summary>O que cobre e o que não cobre</summary>
+              <p><strong>Cobre:</strong> tudo o que o Seguro Básico cobre (colisão, roubo, danos a terceiros, isenção de franquia e carro reserva retirado na base em caso de pane não causada pelo cliente) e mais: pneus e bateria (indicamos o local mais próximo; você paga e reembolsamos pela nota, até US$ 250 por ocorrência, com a nota enviada até a devolução e reembolso em até 7 dias úteis) e vidros e faróis (consertamos após a devolução, sem custo para você).</p>
+              <p><strong>Não cobre:</strong> chave ou cartão do Tesla (perda, quebra ou chave trancada no carro), objetos pessoais e despesas médicas ou hospitalares. Sem cobertura em caso de álcool ou drogas, condutor não cadastrado ou uso proibido.</p>
+            </details>
+          </div>
+        </div>
         <button class="btn btn-p" id="btn-pagar" type="button"></button>
         <!-- T39394: carteira digital. Só aparece em link de cartão em reais, com a chave ligada e em aparelho compatível. -->
         <div class="carteiras esconde" id="carteiras">
@@ -343,6 +372,8 @@
   var codigo = qs.get("c") || "";
   var volta = qs.get("volta") || "";
   var dados = null, escolhido = null, destinoUrl = null, pollTimer = null, pollDesde = 0, saiuEm = 0;
+  // T41577: oferta do Seguro Full (vem do motor em "consultar"); a caixa nasce desmarcada
+  var fullOf = null, fullMarcado = false, fullAvisou = false, fullFalhas = 0;
 
 
   function zap(texto) { return ZAP + (texto ? "?text=" + encodeURIComponent(texto) : ""); }
@@ -409,8 +440,26 @@
     cartao_internacional: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>'
   };
 
+  // T41577 (CEO 23/12/2026): Seguro Full com desconto somado ao MESMO pagamento. Só texto e soma: o %, o valor e o preço cheio
+  // vêm do motor (oferta_full); o motor recalcula e confere o total (valor_visto) antes de criar a cobrança.
+  // FULLOFERTA-INI
+  function ofertaFullDaTela(x) {
+    var o = x && x.oferta_full;
+    if (!o || typeof o !== "object" || !x.valor || x.valor.moeda !== "BRL" || o.moeda !== "BRL") return null;
+    var pct = Number(o.pct), v = Number(o.valor), cheio = Number(o.valor_cheio);
+    if (!isFinite(pct) || !isFinite(v) || !isFinite(cheio) || pct < 5 || pct > 70 || !(v > 0) || !(cheio > v)) return null;
+    return { pct: pct, valor: Math.round(v * 100) / 100, valor_cheio: Math.round(cheio * 100) / 100 };
+  }
+  function fullValeNo(m, of) { return !!(of && m && m.moeda === "BRL"); }
+  function valorComFull(m, of, marcado) {
+    var b = Number(m.valor);
+    return marcado && fullValeNo(m, of) ? Math.round((b + of.valor) * 100) / 100 : b;
+  }
+  function tituloFull(of) { return "Adicionar Seguro Full com " + String(of.pct).replace(".", ",") + "% de desconto"; }
+  // FULLOFERTA-FIM
+
   function rotuloBotao(m) {
-    var v = moeda(m.valor, m.moeda);
+    var v = moeda(valorComFull(m, fullOf, fullMarcado), m.moeda);
     if (m.id === "pix") return "Gerar Pix de " + v;
     if (m.parcelas_max > 1) return "Pagar " + v + " em até " + m.parcelas_max + "x";
     return "Pagar " + v;
@@ -476,6 +525,7 @@
     for (var i = 0; i < bs.length; i++) bs[i].setAttribute("aria-checked", m && bs[i].dataset.id === m.id ? "true" : "false");
     $("btn-pagar").disabled = !m;
     $("btn-pagar").textContent = m ? rotuloBotao(m) : "Escolha a forma de pagamento";
+    if (fullOf) pintarFull();
     if (!m) { $("nota-metodo").textContent = (escolhaTemDesconto() ? "No Pix à vista você paga menos. " : "Pix ou cartão: o valor é o mesmo. ") + "Os dados do cartão são digitados no ambiente seguro do sistema de pagamento."; return; }
     $("nota-metodo").textContent = m.id === "pix"
       ? (linhaDescontoPix(m) ? linhaDescontoPix(m) + ". " : "") + "O Pix é gerado em nome da Florida Rental Car. Confira o nome antes de pagar."
@@ -493,11 +543,58 @@
   }
   // SEMJUROS-FIM
 
+  // Selo do valor de cada forma (com o Full quando a caixa está marcada e a forma é em reais)
+  function preencherSelo(selo, m) {
+    var v = valorComFull(m, fullOf, fullMarcado), comFull = v !== Number(m.valor);
+    selo.textContent = moeda(v, m.moeda);
+    // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
+    if (m.desconto_pct && m.valor_sem_desconto) {
+      var de = document.createElement("s"); de.className = "de"; de.textContent = moeda(comFull ? Math.round((Number(m.valor_sem_desconto) + fullOf.valor) * 100) / 100 : m.valor_sem_desconto, m.moeda);
+      var eco = document.createElement("span"); eco.className = "eco"; eco.textContent = "Economize " + moeda(Math.round((m.valor_sem_desconto - m.valor) * 100) / 100, m.moeda);
+      selo.textContent = ""; selo.appendChild(de); selo.appendChild(document.createTextNode(moeda(v, m.moeda))); selo.appendChild(eco);
+    }
+  }
+
+  // T41577: caixa do Seguro Full, valores das formas, resumo e botão (tudo a partir de fullOf/fullMarcado)
+  function pintarFull() {
+    var box = $("full-oferta"), ck = $("full-check");
+    if (!fullOf || !dados) { box.classList.add("esconde"); fullMarcado = false; }
+    else {
+      var vale = !escolhido || fullValeNo(escolhido, fullOf);
+      $("full-titulo").textContent = tituloFull(fullOf);
+      $("full-preco").textContent = "";
+      var s = document.createElement("s"); s.textContent = moeda(fullOf.valor_cheio, "BRL");
+      var b = document.createElement("b"); b.textContent = moeda(fullOf.valor, "BRL");
+      $("full-preco").appendChild(document.createTextNode("de ")); $("full-preco").appendChild(s);
+      $("full-preco").appendChild(document.createTextNode(" por ")); $("full-preco").appendChild(b);
+      if (!vale) $("full-preco").appendChild(document.createTextNode(" · só no Pix ou no cartão em reais"));
+      ck.checked = fullMarcado && vale; ck.disabled = !vale;
+      box.classList.toggle("marcado", fullMarcado && vale);
+      box.classList.toggle("desligada", !vale);
+      box.classList.remove("esconde");
+    }
+    // T39394 × T41577: a carteira (Apple/Google Pay) cobra só a reserva; com o Full marcado os botões dela somem
+    var cw = $("carteiras"); if (cw) cw.classList.toggle("oculta-full", !!(fullMarcado && fullOf));
+    if (!dados || !dados.metodos) return;
+    var bs = $("metodos").querySelectorAll(".metodo");
+    for (var i = 0; i < bs.length; i++) {
+      var m = dados.metodos.filter(function (z) { return z.id === bs[i].dataset.id; })[0];
+      var selo = bs[i].querySelector(".selo");
+      if (m && selo) preencherSelo(selo, m);
+    }
+    var comFull = fullMarcado && fullOf && dados.valor && dados.valor.moeda === "BRL" && (!escolhido || fullValeNo(escolhido, fullOf));
+    $("resumo-total").textContent = comFull ? moeda(Math.round((Number(dados.valor.brl) + fullOf.valor) * 100) / 100, "BRL") : valorPrincipal(dados);
+    $("resumo-alt").textContent = comFull ? "Inclui o Seguro Full (" + moeda(fullOf.valor, "BRL") + ")" : valorAlternativo(dados);
+    if (escolhido) $("btn-pagar").textContent = rotuloBotao(escolhido);
+  }
+
   function telaEscolha(x) {
     $("faixa-teste").classList.toggle("esconde", !x.teste);
     preencherResumo(x, $("resumo-linhas"));
     $("resumo-total").textContent = valorPrincipal(x);
     $("resumo-alt").textContent = valorAlternativo(x);
+    fullOf = fullFalhas >= 2 ? null : ofertaFullDaTela(x);
+    if (!fullOf) fullMarcado = false;
     // Tarefa 22371: câmbio da FRC × comercial do dia e quanto o cliente ganha (só link em R$, só quando há ganho)
     var cg = $("cambio-ganho"), cb = x.cambio;
     cg.textContent = "";
@@ -520,13 +617,8 @@
       tx.appendChild(h); tx.appendChild(d);
       var lp = linhaDescontoPix(m);
       if (lp) { var px = document.createElement("span"); px.className = "pix-taxa"; px.textContent = lp; tx.appendChild(px); }
-      var selo = document.createElement("span"); selo.className = "selo"; selo.textContent = moeda(m.valor, m.moeda);
-      // Tarefa 19975 (CEO 17/12/2026): Pix à vista com desconto no link de cartão parcelado
-      if (m.desconto_pct && m.valor_sem_desconto) {
-        var de = document.createElement("s"); de.className = "de"; de.textContent = moeda(m.valor_sem_desconto, m.moeda);
-        var eco = document.createElement("span"); eco.className = "eco"; eco.textContent = "Economize " + moeda(Math.round((m.valor_sem_desconto - m.valor) * 100) / 100, m.moeda);
-        selo.textContent = ""; selo.appendChild(de); selo.appendChild(document.createTextNode(moeda(m.valor, m.moeda))); selo.appendChild(eco);
-      }
+      var selo = document.createElement("span"); selo.className = "selo";
+      preencherSelo(selo, m);
       b.appendChild(ic); b.appendChild(tx); b.appendChild(selo);
       b.addEventListener("click", function () { selecionar(m); });
       box.appendChild(b);
@@ -535,6 +627,7 @@
     var varios = x.metodos.length > 1;
     var marcado = x.metodos.filter(function (m) { return m.marcado; })[0];
     selecionar(varios ? (marcado || null) : x.metodos[0]);
+    pintarFull();
     var comDesconto = x.metodos.some(function (m) { return m.desconto_pct; });
     $("mesmo-valor").classList.toggle("esconde", !varios || comDesconto);
     var ts = document.querySelectorAll(".js-trocar");
@@ -732,11 +825,17 @@
     // 19/11: sem aba nova. No navegador do WhatsApp/Instagram a aba vazia não navega e o cliente
     // ficava preso nesta tela ("carrega e volta"). O cartão abre sempre na mesma aba.
     var aba = null;
-    api({ acao: "escolher", c: codigo, metodo: escolhido.id }).then(function (d) {
+    var comFull = fullMarcado && fullValeNo(escolhido, fullOf);
+    var corpo = { acao: "escolher", c: codigo, metodo: escolhido.id };
+    if (comFull) { corpo.com_full = true; corpo.valor_visto = valorComFull(escolhido, fullOf, true); }
+    api(corpo).then(function (d) {
       btn.disabled = false; btn.textContent = rotuloBotao(escolhido);
       if (!d.ok) {
         if (aba) aba.close();
         if (reagir(d.estado)) return;
+        // T41577: o valor do Full (ou da forma) mudou entre a tela e o clique: relê e mostra o valor novo antes de pagar.
+        // Na 2ª vez seguida a caixa some (o cliente paga a reserva normalmente).
+        if (comFull && d.erro === "oferta_mudou") { fullFalhas++; recarregarEscolha("O valor mudou. Confira antes de pagar."); return; }
         // Fase 2: forma indisponível agora (ou o provedor não respondeu) — fica na escolha para tentar outra
         if (dados && dados.metodos && dados.metodos.length > 1 && (d.erro === "metodo_indisponivel" || d.estado === "indisponivel")) {
           toast("Esta forma não está disponível agora. Tente de novo ou escolha outra.");
@@ -773,6 +872,23 @@
   }
 
   $("btn-pagar").addEventListener("click", pagar);
+  $("full-check").addEventListener("change", function () {
+    fullMarcado = !!this.checked && !!fullOf;
+    pintarFull();
+    if (fullMarcado && !fullAvisou) { fullAvisou = true; api({ acao: "oferta_full", c: codigo, marcado: true }).catch(function () {}); }
+  });
+  function recarregarEscolha(aviso) {
+    api({ acao: "consultar", c: codigo }).then(function (x) {
+      if (!x.ok) { telaInforme(x.estado === "vencido" ? "vencido" : "erro", dados); return; }
+      if (reagir(x.estado)) return;
+      if (x.estado !== "aberto" || !x.metodos || !x.metodos.length) { telaInforme("erro", x); return; }
+      var antes = escolhido && escolhido.id;
+      dados = x; telaEscolha(x);
+      var m = antes && x.metodos.filter(function (z) { return z.id === antes; })[0];
+      if (m) selecionar(m);
+      toast(aviso);
+    }).catch(function () { telaInforme("erro", dados); });
+  }
   $("btn-tentar").addEventListener("click", function () { bloco("bloco-escolha"); pararPolling(); });
   // Trocar de forma: volta para a escolha. O status continua sendo conferido (se a forma anterior for paga, o informe aparece).
   var trocas = document.querySelectorAll(".js-trocar");
