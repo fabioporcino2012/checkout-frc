@@ -38,4 +38,5 @@ test("a tela: caixa desmarcada por padrão, envia com_full + valor_visto e regis
   assert.ok(h.includes('acao: "oferta_full", c: codigo, marcado: true'));
   assert.ok(h.includes('d.erro === "oferta_mudou"'));
   assert.ok(h.includes('id="full-oferta"') && h.includes("Não cobre:"));
+  assert.ok(h.includes('cw.classList.toggle("oculta-full", !!(fullMarcado && fullOf))'), "carteira some com o Full marcado");
 });

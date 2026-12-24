@@ -147,6 +147,7 @@
     .full-oferta details { font-size: 13px; color: var(--suave); line-height: 1.45; margin-top: 6px; }
     .full-oferta summary { cursor: pointer; color: var(--titulo); font-weight: 600; }
     .full-oferta details p { margin-top: 6px; }
+    .oculta-full { display: none !important; } /* carteira (T39394) ainda paga só a reserva: some com o Full marcado */
 
     /* Botões */
     .btn { width: 100%; min-height: 54px; padding: 16px 19px; border-radius: var(--radius-sm); font-family: var(--f-corpo); font-size: 17px; font-weight: 600; line-height: 1.2; cursor: pointer; border: 0; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; text-align: center; transition: background .15s, box-shadow .15s; }
@@ -572,6 +573,8 @@
       box.classList.toggle("desligada", !vale);
       box.classList.remove("esconde");
     }
+    // T39394 × T41577: a carteira (Apple/Google Pay) cobra só a reserva; com o Full marcado os botões dela somem
+    var cw = $("carteiras"); if (cw) cw.classList.toggle("oculta-full", !!(fullMarcado && fullOf));
     if (!dados || !dados.metodos) return;
     var bs = $("metodos").querySelectorAll(".metodo");
     for (var i = 0; i < bs.length; i++) {
