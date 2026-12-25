@@ -49,6 +49,13 @@ test("Apple Pay: contato do cliente vem da Apple", () => {
   assert.deepEqual(p, { nome: "Ana Souza", email: "a@x.com", telefone: "21999998888", endereco: { pais: "BR", estado: "RJ", cidade: "Rio", cep: "20000-000", linha1: "Rua A, 10", linha2: "Apto 2" } });
 });
 
+test("Apple Pay: país por extenso ou CEP brasileiro sem código do país (T50906)", () => {
+  const c = { addressLines: ["Rua A, 10"], locality: "Rio", administrativeArea: "RJ", postalCode: "20000-000" };
+  assert.equal(f.pagadorApple({ billingContact: { ...c, country: "Brasil", countryCode: "" } }).endereco.pais, "BR");
+  assert.equal(f.pagadorApple({ billingContact: c }).endereco.pais, "BR");
+  assert.equal(f.pagadorApple({ billingContact: { ...c, country: "Portugal" } }).endereco, null);
+});
+
 test("a página só libera o Google Pay na CSP e só monta botão com a resposta do motor", () => {
   assert.ok(h.includes("script-src 'unsafe-inline' https://pay.google.com;"));
   assert.ok(h.includes("frame-src https://pay.google.com;"));

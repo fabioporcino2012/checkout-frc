@@ -587,8 +587,11 @@
     var b = (p && p.billingContact) || {}, s = (p && p.shippingContact) || {};
     var nome = [b.givenName, b.familyName].filter(Boolean).join(" ") || [s.givenName, s.familyName].filter(Boolean).join(" ");
     var l = b.addressLines || [];
+    // T50906: a Apple às vezes manda o país por extenso e sem o código; o CEP de 8 dígitos também é do Brasil
+    var cc = b.countryCode || (/^bra[sz]il$/i.test(b.country || "") || (!b.country && /^\d{5}-?\d{3}$/.test(b.postalCode || "")) ? "BR" : "") ||
+      (/^(united states|estados unidos)/i.test(b.country || "") ? "US" : "");
     return { nome: nome || null, email: s.emailAddress || null, telefone: s.phoneNumber || null,
-      endereco: b.countryCode ? { pais: b.countryCode, estado: b.administrativeArea || null, cidade: b.locality || null, cep: b.postalCode || null,
+      endereco: cc ? { pais: cc, estado: b.administrativeArea || null, cidade: b.locality || null, cep: b.postalCode || null,
         linha1: l[0] || null, linha2: l.slice(1).join(" ") || null } : null };
   }
   function documentoCarteira(v) {
@@ -851,6 +854,7 @@
     }
     if (d.erro === "recusado") { bloco("bloco-recusado"); return "recusado"; }
     if (d.erro === "documento") { toast("Confira o CPF (ou passaporte) do titular do cartão e tente de novo."); return "erro"; }
+    if (d.erro === "endereco") { toast("A carteira não enviou o endereço de cobrança completo. Pague com cartão ou Pix nesta mesma tela."); return "erro"; }
     if (d.erro === "oferta_mudou") { toast("O valor deste link mudou. Atualizando…"); setTimeout(function () { location.reload(); }, 1500); return "erro"; }
     toast("A carteira não está disponível agora. Use o botão de pagamento acima ou tente de novo.");
     return "erro";
